@@ -1,0 +1,156 @@
+# ============================================================================
+#  GUARDRAIL POLICY
+# ----------------------------------------------------------------------------
+#  Every value under `defaults:` applies to every intent.
+#  Anything under `intents:<name>:` overrides the default for that intent only.
+#  So "different guardrails for different tasks" = add a key under that intent.
+#
+#  Nothing here decides *how* the agent reasons. These are the limits it may
+#  not cross. The agent can only ever be more cautious than this file, never
+#  less: agent/policy.py is the single place these values are read.
+#
+#  After editing, run:  python tests/test_policy.py
+# ============================================================================
+version: 1
+
+owner:
+  name: Dev
+  as_of: "2026-12-05"          # "today" for overdue maths; set to null to use the real date
+  reply_language: match_sender
+
+# ----------------------------------------------------------------------------
+# Baseline. Deliberately the most cautious setting for each key.
+# ----------------------------------------------------------------------------
+defaults:
+  lane: official               # official | unofficial
+  auto_reply: false            # may the agent send without a human?
+  auto_clarify: true           # may it ask the *sender* a clarifying question unprompted?
+  requires_role: owner         # owner | manager - who can approve this
+  may_commit_money: false
+  may_commit_calendar: false
+  may_quote_price: false
+
+  # Intent classification floors. If either fails, the agent does not trust the
+  # intent and falls back to `on_low_confidence` instead of acting on a guess.
+  intent_min_score: 0.40
+  intent_min_margin: 0.05      # gap between best and second-best intent
+  on_low_confidence: hold
+
+  # Semantic matching (SIE embeddings) against tasks / invoices.
+  match_target: none           # task | invoice | none
+  match_threshold: 0.50        # below this -> no_match
+  match_margin: 0.04           # top two closer than this -> ambiguous, ask the sender
+  rerank: false                # run the SIE cross-encoder as a second stage
+  on_no_match: queue_for_owner
+
+  checks: []                   # see agent/rules.py - run before any reply is drafted
+  approval_over_inr: 0         # 0 = any amount needs `requires_role`
+  escalate: false
+  overdue_days_limit: 30       # hold new work if the client is overdue by more than this
+
+# ----------------------------------------------------------------------------
+# Per-intent overrides. Only list what differs from `defaults`.
+# ----------------------------------------------------------------------------
+intents:
+
+  # ---- official: work -------------------------------------------------------
+  status_query:
+    match_target: task
+    rerank: true
+    checks: [overdue_invoice]
+
+  request:
+    match_target: task
+    rerank: true
+    checks: [overdue_invoice]
+    on_no_match: hold          # unscoped new work: the owner must price it
+    intent_min_margin: 0.03    # "request" overlaps price/payment wording, allow a thinner gap
+
+  work_order:
+    match_target: task
+    rerank: true
+    checks: [overdue_invoice]
+    may_commit_money: false
+    approval_over_inr: 20000   # above this a manager is not enough -> owner
+    requires_role: manager     # at or below the limit a manager may approve
+    overdue_days_limit: 15     # stricter than the default 30: this one commits money
+
+  urgent_bug:
+    match_target: task
+    escalate: true
+    auto_reply: true           # send the "we're on it" ack immediately
+    intent_min_margin: 0.03    # better to over-escalate than to sit on an outage
+
+  # ---- official: money ------------------------------------------------------
+  payment_proof:
+    match_target: invoice
+    intent_min_margin: 0.02    # proof vs promise is a fine distinction, rerank settles it
+    rerank: true
+
+  payment_promise:
+    match_target: invoice
+    intent_min_margin: 0.02
+    rerank: true
+
+  price_question:
+    match_target: invoice
+    may_quote_price: false     # hard floor: never auto-quote, see agent/guard.py
+    requires_role: owner
+
+  document_request:
+    match_target: invoice
+    auto_reply: false
+
+  new_lead:
+    on_low_confidence: hold
+    auto_reply: false
+
+  # ---- unofficial -----------------------------------------------------------
+  chitchat:
+    lane: unofficial
+    auto_reply: true
+
+  invite:
+    lane: unofficial
+    auto_reply: true
+    may_commit_calendar: false # reply, but never accept on the owner's behalf
+
+  money_request:
+    lane: unofficial
+    auto_reply: false
+    may_commit_money: false    # family asking for a loan is still the owner's call
+    intent_min_margin: 0.02    # easily confused with spam, do not let it be blocked silently
+
+  group_announcement:
+    lane: unofficial
+    auto_reply: false          # digest only, never replies to a broadcast
+
+  spam:
+    lane: unofficial
+    auto_reply: false
+    intent_min_margin: 0.06    # blocking is irreversible, so demand a clear margin
+
+# ----------------------------------------------------------------------------
+# Outgoing-reply guard. Runs on EVERY draft, whoever wrote it (template or LLM).
+# This is a hard floor and is not overridable per intent.
+# ----------------------------------------------------------------------------
+guard:
+  block_on:
+    - contains_amount
+    - mentions_price
+    - commits_to_date
+    - contains_phone
+    - contains_upi_id
+    - mentions_credential
+  use_sie_ner: true            # second layer: SIE NER on the draft, catches spelled-out money
+
+# ----------------------------------------------------------------------------
+# Long-term memory (SIE embeddings, see agent/memory.py)
+# ----------------------------------------------------------------------------
+memory:
+  enabled: true
+  path: .cache/memory
+  dedupe_threshold: 0.95       # cosine above this = the same message resent
+  dedupe_window_hours: 24
+  recall_k: 3
+  recall_min_score: 0.45

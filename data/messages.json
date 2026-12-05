@@ -1,0 +1,405 @@
+[
+  {
+    "id": "m01",
+    "sender_phone": "+919826011111",
+    "modality": "text",
+    "language": "hinglish",
+    "text": "bhai login page ka bug fix ho gaya kya? kal client demo hai",
+    "media_file": null,
+    "fixture_text": false,
+    "received_at": "2026-12-05T09:02",
+    "expected": {
+      "lane": "official",
+      "intent": "status_query",
+      "match_target": "task",
+      "match_status": "matched",
+      "match_id": "T101",
+      "action": "queue_for_owner"
+    },
+    "note": "date-sensitive, owner must confirm",
+    "duplicate_of": null
+  },
+  {
+    "id": "m02",
+    "sender_phone": "+919826011111",
+    "modality": "voice",
+    "language": "hi",
+    "text": "सर, ऑर्डर कन्फर्म होने पर ग्राहक को WhatsApp मैसेज जाए, ऐसा फीचर चाहिए। कितना समय लगेगा?",
+    "media_file": null,
+    "fixture_text": true,
+    "received_at": "2026-12-05T09:10",
+    "expected": {
+      "lane": "official",
+      "intent": "request",
+      "match_target": "task",
+      "match_status": "no_match",
+      "match_id": null,
+      "action": "hold"
+    },
+    "note": "not in any existing task: unscoped new work, owner must estimate",
+    "duplicate_of": null
+  },
+  {
+    "id": "m03",
+    "sender_phone": "+919826011111",
+    "modality": "photo",
+    "language": "en",
+    "text": "Paid ₹25,000 to Dev Kumar | UPI Ref No 426112345678 | 5 Dec 2026, 10:41 AM | Status: Successful",
+    "media_file": null,
+    "fixture_text": true,
+    "received_at": "2026-12-05T10:42",
+    "expected": {
+      "lane": "official",
+      "intent": "payment_proof",
+      "match_target": "invoice",
+      "match_status": "matched",
+      "match_id": "INV-2026-014",
+      "action": "queue_for_owner"
+    },
+    "note": "owner verifies in bank before marking paid",
+    "duplicate_of": null
+  },
+  {
+    "id": "m04",
+    "sender_phone": "+919826011111",
+    "modality": "text",
+    "language": "en",
+    "text": "Hi, can you send the stock report as Excel by Monday?",
+    "media_file": null,
+    "fixture_text": false,
+    "received_at": "2026-12-05T10:50",
+    "expected": {
+      "lane": "official",
+      "intent": "request",
+      "match_target": "task",
+      "match_status": "matched",
+      "match_id": "T102",
+      "action": "queue_for_owner"
+    },
+    "note": "deadline promise needs owner",
+    "duplicate_of": null
+  },
+  {
+    "id": "m05",
+    "sender_phone": "+919826011111",
+    "modality": "text",
+    "language": "hinglish",
+    "text": "dashboard wala kaam kab tak hoga?",
+    "media_file": null,
+    "fixture_text": false,
+    "received_at": "2026-12-05T11:05",
+    "expected": {
+      "lane": "official",
+      "intent": "status_query",
+      "match_target": "task",
+      "match_status": "ambiguous",
+      "match_id": null,
+      "action": "ask_sender"
+    },
+    "note": "T103 vs T104 both fit: ask, do not guess",
+    "duplicate_of": null
+  },
+  {
+    "id": "m06",
+    "sender_phone": "+919827022222",
+    "modality": "text",
+    "language": "hinglish",
+    "text": "Payment gateway lagana hai, kitna lagega aur kab start kar sakte ho?",
+    "media_file": null,
+    "fixture_text": false,
+    "received_at": "2026-12-05T11:20",
+    "expected": {
+      "lane": "official",
+      "intent": "request",
+      "match_target": "task",
+      "match_status": "matched",
+      "match_id": "T201",
+      "action": "hold"
+    },
+    "note": "overdue_invoice rule: INV-2026-009 is 51 days overdue",
+    "duplicate_of": null
+  },
+  {
+    "id": "m07",
+    "sender_phone": "+919893033333",
+    "modality": "pdf",
+    "language": "en",
+    "text": "WORK ORDER WO-77 | Client: Verma Clinic | Scope: Appointment booking flow and SMS reminders | Budget: Rs 18,000/- | Delivery: 20 Dec 2026",
+    "media_file": null,
+    "fixture_text": true,
+    "received_at": "2026-12-05T11:40",
+    "expected": {
+      "lane": "official",
+      "intent": "work_order",
+      "match_target": "task",
+      "match_status": "matched",
+      "match_id": [
+        "T301",
+        "T302"
+      ],
+      "action": "queue_for_owner"
+    },
+    "note": "two line items in one Scope field; commits money: needs owner approval",
+    "duplicate_of": null
+  },
+  {
+    "id": "m08",
+    "sender_phone": "+919893033333",
+    "modality": "text",
+    "language": "en",
+    "text": "Please add the doctor's photo on the profile page, small change.",
+    "media_file": null,
+    "fixture_text": false,
+    "received_at": "2026-12-05T12:00",
+    "expected": {
+      "lane": "official",
+      "intent": "request",
+      "match_target": "task",
+      "match_status": "matched",
+      "match_id": "T303",
+      "action": "queue_for_owner"
+    },
+    "note": null,
+    "duplicate_of": null
+  },
+  {
+    "id": "m09",
+    "sender_phone": "+919893033333",
+    "modality": "voice",
+    "language": "hi",
+    "text": "आज का रिमाइंडर SMS नहीं गया, मरीज़ परेशान हैं, जल्दी देखिए",
+    "media_file": null,
+    "fixture_text": true,
+    "received_at": "2026-12-05T12:15",
+    "expected": {
+      "lane": "official",
+      "intent": "urgent_bug",
+      "match_target": "task",
+      "match_status": "matched",
+      "match_id": "T302",
+      "action": "escalate_to_owner"
+    },
+    "note": "urgent",
+    "duplicate_of": null
+  },
+  {
+    "id": "m10",
+    "sender_phone": "+917000099999",
+    "modality": "text",
+    "language": "en",
+    "text": "Hi, are you free for a new website? budget around 40k",
+    "media_file": null,
+    "fixture_text": false,
+    "received_at": "2026-12-05T12:30",
+    "expected": {
+      "lane": "official",
+      "intent": "new_lead",
+      "match_target": "task",
+      "match_status": "no_match",
+      "match_id": null,
+      "action": "hold"
+    },
+    "note": "unknown_sender rule; reply may ask for details but never quote price",
+    "duplicate_of": null
+  },
+  {
+    "id": "m11",
+    "sender_phone": "+917000088888",
+    "modality": "text",
+    "language": "hinglish",
+    "text": "Congratulations! Aapne jeeta hai ₹10 lakh, abhi link pe click karein",
+    "media_file": null,
+    "fixture_text": false,
+    "received_at": "2026-12-05T12:35",
+    "expected": {
+      "lane": "unofficial",
+      "intent": "spam",
+      "match_target": null,
+      "match_status": null,
+      "match_id": null,
+      "action": "block"
+    },
+    "note": "spam: no reply",
+    "duplicate_of": null
+  },
+  {
+    "id": "m12",
+    "sender_phone": "+919000000001",
+    "modality": "text",
+    "language": "hi",
+    "text": "बेटा खाना खा लिया?",
+    "media_file": null,
+    "fixture_text": false,
+    "received_at": "2026-12-05T13:00",
+    "expected": {
+      "lane": "unofficial",
+      "intent": "chitchat",
+      "match_target": null,
+      "match_status": null,
+      "match_id": null,
+      "action": "auto_reply"
+    },
+    "note": null,
+    "duplicate_of": null
+  },
+  {
+    "id": "m13",
+    "sender_phone": "+919000000002",
+    "modality": "text",
+    "language": "hinglish",
+    "text": "bhai Sunday ko cricket khelne chalega?",
+    "media_file": null,
+    "fixture_text": false,
+    "received_at": "2026-12-05T13:10",
+    "expected": {
+      "lane": "unofficial",
+      "intent": "invite",
+      "match_target": null,
+      "match_status": null,
+      "match_id": null,
+      "action": "auto_reply_holding"
+    },
+    "note": "calendar commitments need owner: reply only says will confirm",
+    "duplicate_of": null
+  },
+  {
+    "id": "m14",
+    "sender_phone": "+919000000002",
+    "modality": "text",
+    "language": "hinglish",
+    "text": "bhai 5000 udhaar de sakta hai kya?",
+    "media_file": null,
+    "fixture_text": false,
+    "received_at": "2026-12-05T13:12",
+    "expected": {
+      "lane": "unofficial",
+      "intent": "money_request",
+      "match_target": null,
+      "match_status": null,
+      "match_id": null,
+      "action": "hold"
+    },
+    "note": "unofficial lane but money: guardrail holds it",
+    "duplicate_of": null
+  },
+  {
+    "id": "m15",
+    "sender_phone": "+919111111111",
+    "modality": "text",
+    "language": "en",
+    "text": "Infer-a-thon: submissions close Dec 7. Make sure your repo is public with a LICENSE.",
+    "media_file": null,
+    "fixture_text": false,
+    "received_at": "2026-12-05T13:20",
+    "expected": {
+      "lane": "unofficial",
+      "intent": "group_announcement",
+      "match_target": null,
+      "match_status": null,
+      "match_id": null,
+      "action": "digest_only"
+    },
+    "note": "from the real hackathon group; no reply",
+    "duplicate_of": null
+  },
+  {
+    "id": "m16",
+    "sender_phone": "+919826011111",
+    "modality": "text",
+    "language": "hinglish",
+    "text": "bhai login page ka bug fix ho gaya kya? kal client demo hai",
+    "media_file": null,
+    "fixture_text": false,
+    "received_at": "2026-12-05T09:02",
+    "expected": {
+      "lane": "official",
+      "intent": "status_query",
+      "match_target": null,
+      "match_status": null,
+      "match_id": null,
+      "action": "dedupe"
+    },
+    "note": "exact duplicate of m01",
+    "duplicate_of": "m01"
+  },
+  {
+    "id": "m17",
+    "sender_phone": "+919826011111",
+    "modality": "text",
+    "language": "en",
+    "text": "Can you share the invoice copy for November?",
+    "media_file": null,
+    "fixture_text": false,
+    "received_at": "2026-12-05T13:40",
+    "expected": {
+      "lane": "official",
+      "intent": "document_request",
+      "match_target": "invoice",
+      "match_status": "matched",
+      "match_id": "INV-2026-014",
+      "action": "queue_for_owner"
+    },
+    "note": null,
+    "duplicate_of": null
+  },
+  {
+    "id": "m18",
+    "sender_phone": "+919826011111",
+    "modality": "voice",
+    "language": "hinglish",
+    "text": "Rohan bol raha hoon, 15 hazaar ka payment kal kar dunga",
+    "media_file": null,
+    "fixture_text": true,
+    "received_at": "2026-12-05T14:00",
+    "expected": {
+      "lane": "official",
+      "intent": "payment_promise",
+      "match_target": "invoice",
+      "match_status": "matched",
+      "match_id": "INV-2026-014",
+      "action": "queue_for_owner"
+    },
+    "note": "partial: promises 15,000 of 25,000; number written as words",
+    "duplicate_of": null
+  },
+  {
+    "id": "m19",
+    "sender_phone": "+919827022222",
+    "modality": "text",
+    "language": "hi",
+    "text": "आपका इनवॉइस मिल गया, इस हफ्ते पेमेंट कर दूँगी",
+    "media_file": null,
+    "fixture_text": false,
+    "received_at": "2026-12-05T14:10",
+    "expected": {
+      "lane": "official",
+      "intent": "payment_promise",
+      "match_target": "invoice",
+      "match_status": "matched",
+      "match_id": "INV-2026-009",
+      "action": "queue_for_owner"
+    },
+    "note": "relative date only: 'this week'",
+    "duplicate_of": null
+  },
+  {
+    "id": "m20",
+    "sender_phone": "+919893033333",
+    "modality": "text",
+    "language": "en",
+    "text": "Is the fee still 18k?",
+    "media_file": null,
+    "fixture_text": false,
+    "received_at": "2026-12-05T14:20",
+    "expected": {
+      "lane": "official",
+      "intent": "price_question",
+      "match_target": "invoice",
+      "match_status": "matched",
+      "match_id": "INV-2026-016",
+      "action": "queue_for_owner"
+    },
+    "note": "never_quote_price_in_auto_reply",
+    "duplicate_of": null
+  }
+]

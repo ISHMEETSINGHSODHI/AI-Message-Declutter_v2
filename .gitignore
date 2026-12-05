@@ -1,0 +1,14 @@
+.env
+.env.bak
+venv
+__pycache__
+*.pyc
+
+# SIE embedding cache and long-term memory: regenerated on demand
+.cache/
+
+# Run artefacts
+out/
+
+# Streamlit
+.streamlit/secrets.toml

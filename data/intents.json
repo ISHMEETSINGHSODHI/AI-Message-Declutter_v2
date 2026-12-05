@@ -1,0 +1,16 @@
+{
+ "spam": ["Congratulations you won a lottery, click this link to claim", "Aapko ₹5 lakh ka inaam mila hai, link kholiye", "Free recharge offer, abhi apply karein", "आपने इनाम जीता है, इस लिंक पर क्लिक करें", "Your account will be blocked, update KYC now"],
+ "chitchat": ["Hi, how are you?", "kya kar rahe ho?", "कैसे हो बेटा, सब ठीक है?", "Good morning, have a nice day", "tabiyat kaisi hai aapki"],
+ "invite": ["Are you coming to the party this weekend?", "chal movie dekhne chalte hain", "आज शाम चाय पर आओगे?", "Let's catch up for dinner sometime", "match khelne aa raha hai kya"],
+ "money_request": ["Can you lend me some money? I will return it soon", "yaar thoda paisa udhar chahiye", "मुझे कुछ पैसे उधार चाहिए", "Please send me 2000 rupees urgently", "bhai paise bhej na, jaldi wapas kar dunga"],
+ "group_announcement": ["Reminder: the meeting is scheduled for Friday, please join on time", "Group notice: registrations close soon, share with your friends", "सभी को सूचित किया जाता है कि कार्यक्रम की तारीख बदल गई है", "Announcement: new rules for the event, please read carefully", "sabko inform kiya jata hai ki last date nazdeek hai"],
+ "new_lead": ["Hello, I need a developer to build a website for my business", "Are you available to take up a new project? What would it cost?", "hume ek app banwana hai, aap kar sakte ho?", "मुझे अपनी दुकान के लिए वेबसाइट बनवानी है", "looking for a freelancer for an app, please share your portfolio"],
+ "status_query": ["Is the work done yet? Need it for tomorrow's meeting", "kaam kahan tak pahuncha, kab tak ho jayega?", "आपका काम कहाँ तक पहुँचा, कब तक मिलेगा?", "Any update on the module you were working on?", "bhai wo wala fix hua ya nahi"],
+ "payment_proof": ["Payment done, screenshot attached", "UPI transaction successful, reference number", "Paid via UPI, please check", "भुगतान कर दिया है, स्क्रीनशॉट भेज रहा हूँ", "payment kar diya hai, transaction id bhej raha hoon"],
+ "payment_promise": ["I will make the payment tomorrow", "payment jaldi kar dunga, thoda wait kariye", "मैं पेमेंट जल्दी कर दूँगा", "Will clear the pending dues soon", "bill mil gaya, paisa bhej dunga"],
+ "price_question": ["What is the charge for this work?", "kitna lagega is kaam ka?", "इसकी फीस कितनी होगी?", "Is the rate still the same as before?", "pricing kya rahegi is feature ki"],
+ "urgent_bug": ["The app is down, customers cannot use it, please fix urgently", "site band ho gayi hai, jaldi dekhiye", "ऐप क्रैश हो रहा है, तुरंत ठीक करें", "Production issue, this is critical and blocking us", "kuch kaam nahi kar raha hai, emergency hai"],
+ "request": ["Please add this small feature to the app", "ek chhota sa change karna hai page mein", "इस पेज पर एक नया बटन जोड़ना है", "Can you also include a download option on this page?", "ye cheez bhi add kar dijiye please", "I need a new screen in the app, can you do it?"],
+ "document_request": ["Please send a copy of the invoice", "invoice ki copy bhej dijiye", "मुझे बिल की कॉपी चाहिए", "Can you share the receipt for the last payment?", "agreement ka document chahiye"],
+ "work_order": ["Work order: scope of work, budget and delivery date", "Purchase order for development work, delivery by the date mentioned", "कार्य आदेश: काम का दायरा, बजट और डिलीवरी तारीख", "PO number, scope, amount and delivery schedule"]
+}

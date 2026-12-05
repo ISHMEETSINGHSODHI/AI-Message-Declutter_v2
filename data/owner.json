@@ -1,0 +1,32 @@
+{
+  "name": "Dev",
+  "as_of": "2026-12-05",
+  "guardrails": {
+    "lanes": {
+      "unofficial": {
+        "auto_reply": true,
+        "may_commit_money": false,
+        "may_commit_calendar": false
+      },
+      "official": {
+        "auto_reply": false,
+        "auto_clarify": true,
+        "action": "aggregate_and_ask_owner"
+      }
+    },
+    "hold_rules": {
+      "overdue_days_limit": 30,
+      "scope_hours_limit": 4,
+      "unknown_sender": "ask_owner",
+      "money_requests": "ask_owner",
+      "never_quote_price_in_auto_reply": true,
+      "manager_approval_over_inr": 20000
+    },
+    "match": {
+      "threshold": 0.5,
+      "margin": 0.04
+    },
+    "intent_min_score": 0.4,
+    "reply_language": "match_sender"
+  }
+}

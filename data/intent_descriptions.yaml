@@ -1,0 +1,83 @@
+# ============================================================================
+#  INTENT DESCRIPTIONS - stage 2 of intent classification
+# ----------------------------------------------------------------------------
+#  Stage 1 (agent/intent.py) uses SIE embeddings against the example phrases in
+#  data/intents.json to narrow 14 intents down to a shortlist.
+#  Stage 2 sends the message plus the shortlisted descriptions below to the SIE
+#  cross-encoder, which picks the winner.
+#
+#  Why two stages: on short Hinglish messages bge-m3 cosine scores all bunch
+#  into 0.53-0.75, so the top two intents are often within 0.01 of each other.
+#  The cross-encoder reads the message against each description together and
+#  separates them decisively.
+#
+#  TUNING: these descriptions are the main dial. Write them CONTRASTIVELY -
+#  say what distinguishes this intent from the one it gets confused with.
+#  Avoid putting a word in a description that belongs to a sibling intent
+#  (e.g. "by tomorrow" under payment_promise pulled in every message that
+#  mentioned a deadline). Re-measure after every edit:
+#
+#      python tests/eval_intent.py
+# ============================================================================
+version: 1
+
+instruction: >-
+  Given a WhatsApp message sent to a freelance software developer, select the
+  description that correctly states what the sender wants.
+
+descriptions:
+
+  request: >-
+    Asks for NEW work on the product: build, add, install, integrate or change
+    a feature. Often also asks how long it will take or what it will cost.
+
+  status_query: >-
+    Asks whether work the owner already has in hand is finished yet. Asking
+    "is the bug fixed yet?" about a known problem belongs here. The sender
+    reports no new fault and requests nothing new.
+
+  urgent_bug: >-
+    Reports a NEW fault the owner does not yet know about: something that was
+    working has stopped, or did not happen when it should have. Real customers
+    or patients are already affected right now.
+
+  work_order: >-
+    A formal written work order or purchase order, with a scope list, a budget
+    figure and a delivery date.
+
+  payment_proof: >-
+    Says the money has ALREADY been sent. Past tense: paid, kar diya, done,
+    with a screenshot or transaction reference.
+
+  payment_promise: >-
+    The money has NOT been sent yet. Future tense: will pay, kar dunga.
+
+  price_question: >-
+    Asks only for the cost or rate of something, with no new work described.
+
+  document_request: >-
+    Asks the owner to SEND them paperwork they do not have yet: an invoice,
+    bill, receipt or signed agreement. If the sender says they have already
+    received the document, this is not the right intent.
+
+  new_lead: >-
+    A stranger introducing themselves and asking whether the developer is
+    available to take on a brand new project.
+
+  money_request: >-
+    A friend or family member personally wants to borrow money from the owner.
+    Udhaar, loan, lend me, paisa chahiye. Wapas kar dunga.
+
+  spam: >-
+    Unsolicited bulk scam from a stranger: lottery win, prize, free offer, KYC
+    or account-blocked phishing, with a link.
+
+  chitchat: >-
+    Casual personal conversation with no request in it.
+
+  invite: >-
+    A personal invitation to meet socially: a party, a meal, a film, a game.
+
+  group_announcement: >-
+    A notice broadcast to a group of people rather than written to the owner
+    individually. Expects no reply.

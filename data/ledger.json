@@ -1,0 +1,177 @@
+{
+  "contacts": [
+    {
+      "id": "C1",
+      "name": "Rohan Mehta",
+      "org": "Mehta Traders",
+      "phone": "+919826011111",
+      "type": "client"
+    },
+    {
+      "id": "C2",
+      "name": "Priya Sharma",
+      "org": "Sharma Boutique",
+      "phone": "+919827022222",
+      "type": "client"
+    },
+    {
+      "id": "C3",
+      "name": "Dr Anil Verma",
+      "org": "Verma Clinic",
+      "phone": "+919893033333",
+      "type": "client"
+    },
+    {
+      "id": "F1",
+      "name": "Mummy",
+      "org": null,
+      "phone": "+919000000001",
+      "type": "family"
+    },
+    {
+      "id": "F2",
+      "name": "Kunal",
+      "org": null,
+      "phone": "+919000000002",
+      "type": "friend"
+    }
+  ],
+  "projects": [
+    {
+      "id": "P1",
+      "client_id": "C1",
+      "title": "Inventory web app"
+    },
+    {
+      "id": "P2",
+      "client_id": "C2",
+      "title": "Online store"
+    },
+    {
+      "id": "P3",
+      "client_id": "C3",
+      "title": "Appointment booking app"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T101",
+      "project_id": "P1",
+      "client_id": "C1",
+      "title": "Login page bug fix",
+      "status": "in_progress",
+      "est_hours": 3,
+      "text": "Login page bug fix. sign in problem, login page ka bug, password reset error"
+    },
+    {
+      "id": "T102",
+      "project_id": "P1",
+      "client_id": "C1",
+      "title": "Stock report export to Excel",
+      "status": "in_progress",
+      "est_hours": 4,
+      "text": "Stock report export to Excel. excel sheet, stock sheet, report download, stock ka excel report"
+    },
+    {
+      "id": "T103",
+      "project_id": "P1",
+      "client_id": "C1",
+      "title": "Admin dashboard screen",
+      "status": "not_started",
+      "est_hours": 6,
+      "text": "Admin dashboard screen. dashboard, admin panel, user management screen, dashboard wala kaam"
+    },
+    {
+      "id": "T104",
+      "project_id": "P1",
+      "client_id": "C1",
+      "title": "Reports dashboard with charts",
+      "status": "not_started",
+      "est_hours": 8,
+      "text": "Reports dashboard with charts. dashboard, graph, sales chart screen, dashboard wala kaam"
+    },
+    {
+      "id": "T201",
+      "project_id": "P2",
+      "client_id": "C2",
+      "title": "Payment gateway integration",
+      "status": "not_started",
+      "est_hours": 10,
+      "text": "Payment gateway integration. Razorpay, online payment, UPI checkout, payment gateway lagana"
+    },
+    {
+      "id": "T202",
+      "project_id": "P2",
+      "client_id": "C2",
+      "title": "Product catalogue page",
+      "status": "in_progress",
+      "est_hours": 5,
+      "text": "Product catalogue page. products page, saree listing, catalogue, product page photos"
+    },
+    {
+      "id": "T301",
+      "project_id": "P3",
+      "client_id": "C3",
+      "title": "Appointment booking flow",
+      "status": "in_progress",
+      "est_hours": 12,
+      "text": "Appointment booking flow. patient booking, slot selection, appointment, booking form"
+    },
+    {
+      "id": "T302",
+      "project_id": "P3",
+      "client_id": "C3",
+      "title": "SMS reminder module",
+      "status": "in_progress",
+      "est_hours": 6,
+      "text": "SMS reminder module. appointment reminder, SMS notification, patient reminder SMS, reminder message"
+    },
+    {
+      "id": "T303",
+      "project_id": "P3",
+      "client_id": "C3",
+      "title": "Doctor profile page",
+      "status": "done",
+      "est_hours": 3,
+      "text": "Doctor profile page. doctor photo, doctor details, profile page, doctor ka profile"
+    }
+  ],
+  "invoices": [
+    {
+      "id": "INV-2026-009",
+      "client_id": "C2",
+      "amount": 40000,
+      "issued": "2026-10-01",
+      "due": "2026-10-15",
+      "status": "overdue",
+      "project_id": "P2"
+    },
+    {
+      "id": "INV-2026-012",
+      "client_id": "C1",
+      "amount": 15000,
+      "issued": "2026-10-05",
+      "due": "2026-10-20",
+      "status": "paid",
+      "project_id": "P1"
+    },
+    {
+      "id": "INV-2026-014",
+      "client_id": "C1",
+      "amount": 25000,
+      "issued": "2026-11-10",
+      "due": "2026-11-25",
+      "status": "open",
+      "project_id": "P1"
+    },
+    {
+      "id": "INV-2026-016",
+      "client_id": "C3",
+      "amount": 18000,
+      "issued": "2026-11-20",
+      "due": "2026-12-05",
+      "status": "open",
+      "project_id": "P3"
+    }
+  ]
+}
