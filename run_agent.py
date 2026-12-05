@@ -13,7 +13,8 @@ Why both engines exist:
 
   The LLM engine reasons from the tools instead of from a fixed flow, so it can
   handle the unexpected, but it cost 251 and 298 credits on the two messages it
-  was measured on, about 70 times the rule path, and takes 10-20 seconds.
+  was measured on, 50 to 70 times the rule path, and needs 6 or 7 model calls
+  of about 2 seconds each, some up to 7.
   Running it on everything wastes both.
 
 So the default is rules first, escalating to the LLM only when the classifier's

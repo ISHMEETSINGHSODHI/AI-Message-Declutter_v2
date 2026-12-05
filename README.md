@@ -245,7 +245,9 @@ streamlit run app.py
 ```
 
 [SETUP.md](SETUP.md) covers connecting a real WhatsApp number. Design notes and
-how to extend each part are in [ARCHITECTURE.md](ARCHITECTURE.md).
+how to extend each part are in [ARCHITECTURE.md](ARCHITECTURE.md). How it was
+built, with every measurement and every mistake along the way, is in
+[WORKLOG.md](WORKLOG.md).
 
 ## Commands
 

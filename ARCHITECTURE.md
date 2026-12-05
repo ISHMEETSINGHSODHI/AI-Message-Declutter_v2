@@ -179,7 +179,7 @@ steps, which read as a failure when it was actually correct behaviour.
 `AgentLoop.escalate_to` is the useful configuration: rules first, LLM second.
 The rule path costs 4–5 credits per text message and handles the 14 known
 intents. The LLM path cost 251 and 298 credits on the two messages measured,
-about 70 times more, and handles what the rules have no branch for. Running the
+50 to 70 times more, and handles what the rules have no branch for. Running the
 expensive one on everything wastes both.
 
 **To extend:** register tools with `writes=True` for anything that changes state.
