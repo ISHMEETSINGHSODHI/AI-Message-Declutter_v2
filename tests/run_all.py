@@ -14,12 +14,13 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 OFFLINE = ["test_offline.py", "test_pipeline_offline.py", "test_policy.py",
-           "test_memory_guard.py"]
+           "test_memory_guard.py", "test_live.py"]
 
 fails = []
 for name in OFFLINE:
     print(f"--- {name}")
-    r = subprocess.run([sys.executable, str(HERE / name)], capture_output=True, text=True)
+    r = subprocess.run([sys.executable, "-W", "ignore::DeprecationWarning", str(HERE / name)],
+                       capture_output=True, text=True)
     sys.stdout.write(r.stdout)
     if r.returncode != 0:
         sys.stderr.write(r.stderr)

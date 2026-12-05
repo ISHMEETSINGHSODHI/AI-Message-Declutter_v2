@@ -1,252 +1,262 @@
-# Setup, and running this on a real inbox
+# Setup, and running this on a real WhatsApp number
 
-Two parts. The first gets the demo running in about five minutes. The second is
-what changes when real messages and real money are involved.
+Four stages. Each one works before you start the next, so you can stop at any
+point with something running.
+
+1. Local setup with SIE (5 minutes)
+2. The full path without Meta, using the simulator (5 minutes)
+3. A real WhatsApp test number, dry run, then live (about an hour)
+4. Your own number, for daily use
+
+Meta details here were checked against their developer docs in December 2026.
+Meta changes these often; where a step disagrees with their dashboard, trust
+the dashboard.
 
 ---
 
 ## 1. Local setup
 
-### Prerequisites
-
 Python 3.11 or newer (developed on 3.13) and a SIE API key from the
 [SIE console](https://superlinked.com/docs/quickstart).
 
-### Install
-
 ```bash
-git clone <your-repo> && cd infer-a-thon-agent
 python -m venv venv
 source venv/bin/activate          # Windows: venv\Scripts\activate
 pip install -r requirements.txt
+cp .env.example .env              # then set SIE_API_KEY
+python tests/smoke_sie.py         # every model answers, or names the one that didn't
+python tests/run_all.py           # offline tests, no key needed
 ```
 
-### Configure
-
-```bash
-cp .env.example .env
-```
-
-Open `.env` and set `SIE_API_KEY`. Everything else has a working default.
-
-`.env` is gitignored. Keep it that way — a key in git history is a key you have
-to rotate.
-
-### Check SIE is reachable
-
-```bash
-python tests/smoke_sie.py
-```
-
-This exercises encode, match, score and extract against each configured model
-and names the one that failed if any did. Run it before anything else; most
-"the agent is broken" turns out to be a model id that is not in your catalogue.
-
-To see what your account can actually reach:
-
-```bash
-python -c "from agent.sie_tools import get_client; \
-print('\n'.join(sorted(m['name'] for m in get_client().list_models())))"
-```
-
-### Run
-
-```bash
-streamlit run app.py              # the interface, on http://localhost:8501
-python run_demo.py                # batch the 20 sample messages
-python run_demo.py --offline      # same, no API key, no credits spent
-python tests/run_all.py           # all offline tests
-```
-
-Offline mode answers from the labels in `data/messages.json`. It proves the
-rules, the policy layer and the approval queue; it does not exercise SIE. Use it
-to demo the decision logic without spending credits, and `--offline` in CI.
+`.env` is gitignored. Keep it that way: a key in git history has to be rotated.
 
 ---
 
-## 2. Making it yours
-
-Four files, in the order you will want to touch them. None of this is code.
-
-### `data/ledger.json` — who and what you work on
-
-Contacts, projects, tasks and invoices. `type` on a contact (`client`, `family`,
-`friend`) decides which intents are even considered for a sender, so get it
-right.
-
-The `text` field on a task is what messages are matched against. Write it the
-way clients talk, not the way your project tracker does:
-
-```json
-{
-  "id": "T101",
-  "title": "Login page bug fix",
-  "text": "Login page bug fix. sign in problem, login page ka bug, password reset error"
-}
-```
-
-Those aliases are doing real work. A task whose `text` is only its formal title
-will not match "sign in nahi ho raha".
-
-### `data/policy.yaml` — what the agent may do
-
-Start from `defaults`, then override per intent. See the Guardrails tab in the
-UI, or edit directly and run `python tests/test_policy.py`.
-
-The settings that matter most on a real inbox:
-
-| | |
-|---|---|
-| `auto_reply` | Start with `false` everywhere. Turn it on per intent once you have watched that intent behave for a week. |
-| `intent_min_margin` | How close the top two intents may be before the agent refuses to act. Raise it for anything irreversible. |
-| `requires_role` / `approval_over_inr` | Who can approve what, and above which rupee amount it has to be you. |
-| `overdue_days_limit` | How long a client can be overdue before new work is held. Per intent, so a work order can be stricter than a question. |
-
-### `data/intents.json` and `data/intent_descriptions.yaml` — what it recognises
-
-Adding an intent means adding to both:
-
-1. `intents.json` — five or six example phrases, in the languages your clients
-   actually write in. These feed the embedding shortlist (stage 1).
-2. `intent_descriptions.yaml` — one description of what the sender wants. This
-   feeds the cross-encoder (stage 2) and is where most accuracy comes from.
-3. `policy.yaml` — a block under `intents:` saying what the agent may do about
-   it.
-
-Then measure:
+## 2. The full path, without Meta
 
 ```bash
-python tests/eval_intent.py
+python tools/simulate_webhook.py --fresh
+streamlit run app.py              # open the Live inbox tab, pick sim.db
 ```
 
-Look at **stage-1 recall@5** first. If the right intent is not in the shortlist,
-no amount of description tuning helps — add more example phrases or raise
-`shortlist_k`. Only once recall is 20/20 is it worth editing descriptions.
+The simulator sends nine webhooks in Meta's exact format, signed the way Meta
+signs them: a text, a Hindi voice note, a UPI screenshot, a scanned PDF work
+order, an overdue client asking for new work, a friend's invite, a scam, a
+retried webhook and a sender with a username instead of a phone number. They go
+through the same code a real webhook does, including real SIE calls. Only the
+download from Meta (files come from `data/media/`) and the final send are
+simulated.
 
-Write descriptions contrastively: say what separates this intent from the one it
-gets confused with. And keep a sibling intent's vocabulary out of them. Putting
-"by tomorrow" under `payment_promise` pulled in every message that mentioned a
-deadline, which cost three correct answers.
+In the Live inbox tab, try approving the work order as `owner`: it is refused,
+because Rs 30,000 is over the limit and needs the manager.
 
-### `agent/templates.py` — what it is allowed to say
-
-11 templates, each in English, Hindi and Hinglish. No template contains an
-amount, a price or a date, and `tests/test_memory_guard.py` enforces that by
-rendering all of them through the guard.
-
-If you add one, run the offline tests. A template that trips the guard is
-blocked at send time, which looks like a mysterious silence rather than an error.
+The simulator always runs in dry-run mode and cannot be switched off. The
+sample phone numbers look real and may belong to real people.
 
 ---
 
-## 3. Connecting a real WhatsApp number
+## 3. A real WhatsApp test number
 
-You need the WhatsApp Business Cloud API (Meta directly, or Twilio / Gupshup /
-AiSensy as a BSP). A personal WhatsApp account cannot do this, and automating
-one gets the number banned.
+Meta gives every developer app a free test business number. You can message it
+from your own phone and have the agent answer you.
 
-### Shape of it
+### 3.1 Create the Meta app
 
-```
-WhatsApp Cloud API ──webhook──► your HTTPS endpoint
-                                      │
-                                      ▼
-                             ingest.prepare(msg)      voice/image → text (SIE)
-                                      │
-                                      ▼
-                             Pipeline.process(msg)    intent, match, guard
-                                      │
-                         ┌────────────┴────────────┐
-                         ▼                         ▼
-                   auto_reply                 approval queue
-                   send via API            owner approves, then send
-```
+1. Go to the [Meta App Dashboard](https://developers.facebook.com/apps), click
+   **Create App**, choose the **Connect with customers through WhatsApp** use
+   case, and pick or create a business portfolio.
+2. In **API Setup**, note the test number's **Phone number ID** (an id, not the
+   phone number itself).
+3. Add your own phone number as a recipient and send yourself the test message.
+   Reply to it from your phone: that opens the 24-hour window the agent needs.
 
-### A minimal webhook
+### 3.2 Get a token that does not expire in an hour
 
-```python
-import os, json
-from fastapi import FastAPI, Request, HTTPException
-from agent.pipeline import Pipeline
-from agent.policy import Policy
-from agent.memory import Memory
-from agent.ingest import prepare
+The dashboard's temporary token is fine for a first try and expires quickly.
+For anything longer, in [Business Settings](https://business.facebook.com/latest/settings)
+→ **System users**: create one, assign it your app and WhatsApp account with
+full control, and generate a token with `whatsapp_business_messaging` and
+`whatsapp_business_management` (plus `business_management`).
 
-app = FastAPI()
-policy = Policy.load()
-ledger = json.load(open("data/ledger.json"))
-memory = Memory(policy.memory)
-pipe = Pipeline(ledger, policy, audit_path="out/audit.jsonl", memory=memory)
+### 3.3 Fill in `.env`
 
-@app.post("/webhook")
-async def webhook(request: Request):
-    if request.headers.get("x-hub-signature-256") != expected_signature(await request.body()):
-        raise HTTPException(401)                     # verify before you trust it
-
-    msg = to_internal_format(await request.json())   # see the field mapping below
-    record = pipe.process(prepare(msg))
-
-    reply = record.get("reply")
-    if reply and reply["send_state"] == "auto_send":
-        send_whatsapp(msg["sender_phone"], reply["text"])
-    # everything else is already in pipe.queue, waiting for a human
-
-    return {"ok": True}
+```bash
+WHATSAPP_TOKEN=EAAG...                 # the system-user token
+WHATSAPP_PHONE_NUMBER_ID=1234567890    # from API Setup
+WHATSAPP_APP_SECRET=abc123...          # App settings > Basic > App secret
+WHATSAPP_VERIFY_TOKEN=pick-any-long-random-string
+WHATSAPP_DRY_RUN=1                     # keep this for now
 ```
 
-Map their payload to the shape in `data/messages.json`:
+The app secret is what lets the server prove a webhook came from Meta. Without
+it the server refuses every POST.
 
-| Internal | WhatsApp Cloud API |
+### 3.4 Run the server and give it a public HTTPS address
+
+```bash
+python server.py                                   # listens on 127.0.0.1:8000
+cloudflared tunnel --url http://127.0.0.1:8000     # in a second terminal
+```
+
+`cloudflared` (from Cloudflare, `brew install cloudflared`) prints an
+`https://...trycloudflare.com` address without needing an account. ngrok works
+too. Meta requires a valid TLS certificate and rejects self-signed ones, so a
+plain IP address will not work.
+
+Check it from outside: `curl https://<your-address>/health` should say
+`"dry_run": true`.
+
+### 3.5 Point Meta at it
+
+In the App Dashboard → **Use cases** → **Customize** → **Configuration**:
+
+- **Callback URL:** `https://<your-address>/webhook`
+- **Verify token:** the same `WHATSAPP_VERIFY_TOKEN` as in `.env`
+
+Meta calls the URL straight away. If the server answers correctly the panel
+saves; if not, check the server log for a 403 (token mismatch). Then
+**subscribe to the `messages` field**. Without that subscription nothing
+arrives.
+
+### 3.6 Talk to it
+
+Send the test number a message from your phone, for example
+"bhai login page ka bug fix ho gaya kya?", then open the Live inbox tab and
+choose `agent.db`. You should see it within a few seconds (the first SIE call
+after a quiet period can take longer). Try a voice note too.
+
+You will show up as an **unknown sender**, so everything is held for approval.
+To see the client flows, add yourself to `data/ledger.json` as a contact with
+`"type": "client"`, your number in `+91...` form, and give yourself a task or
+an invoice. The server picks up ledger edits on the next message.
+
+### 3.7 Go live
+
+When the drafts look right in dry run, set `WHATSAPP_DRY_RUN=0` and restart the
+server. Approving in the Live tab now sends a real message. Delivery receipts
+come back through the same webhook, so the "Sent replies" panel shows
+`sent`, `delivered` and `read`, or `failed` with Meta's error code.
+
+---
+
+## 4. Your own number, for daily use
+
+The test number is only for testing. For real use there are two routes.
+
+**A new number just for the agent.** Register it on the Cloud API from the
+same app. Simple, but that number then works only through the API, not in the
+WhatsApp app on your phone, and your clients have to message it instead of your
+usual number.
+
+**Keep your existing number ("coexistence").** Meta now lets a number stay in
+the WhatsApp Business app on your phone *and* be connected to the API, with
+chats mirrored between them. You keep replying from your phone as usual; the
+agent sees the same messages. Per Meta's docs:
+
+- the number must be in the **WhatsApp Business app** (not personal WhatsApp),
+  version 2.24.17 or later;
+- onboarding goes through Embedded Signup by a Meta Tech Provider or Solution
+  Partner, so in practice you connect through a provider (a "BSP") that
+  supports coexistence, and configure it to forward webhooks to this server;
+- after connecting, group chats are not synced, broadcast lists are disabled,
+  and disappearing and view-once messages are turned off for 1:1 chats.
+
+When you reply from your phone, click **I replied myself** on the queue item so
+it leaves your queue. (The agent does not yet read those phone replies itself;
+see ARCHITECTURE.md.)
+
+### Before real clients use it
+
+- **Set `as_of: null`** in `data/policy.yaml`. It is pinned to 2026-12-05 for the
+  sample data, and every overdue check depends on it.
+- **Replace `data/ledger.json`** with your real clients, tasks and invoices. Write
+  each task's `text` the way clients talk about it ("login wala bug", "excel
+  report"), not the way your project tracker names it.
+- **Turn `auto_reply` off everywhere for the first week.** Watch what it would
+  have sent, then enable one intent at a time.
+- **Add a payment method in Meta's Billing Hub** (see costs below). Without one,
+  replies stop being delivered once the monthly free allowance is used.
+- **Keep `var/` private and backed up.** It holds every message, voice note and
+  screenshot your clients sent. It is gitignored; do not change that.
+- **Keep the UI on this machine.** It has no login and can send messages.
+  `.streamlit/config.toml` binds it to 127.0.0.1; to use it from your phone,
+  put it behind something with authentication rather than exposing it.
+- **Run one server process.** The agent's lock is in-process, so do not start
+  uvicorn with multiple workers.
+
+---
+
+## Costs
+
+**WhatsApp (Meta).** Receiving messages is free. Since 1 October 2026, Meta
+charges for *service messages*, the free-form replies sent inside the 24-hour
+window, after the first 1,000 per business number per month. Every reply this
+agent sends is a service message. A freelancer sending 30 replies a day stays
+inside the free 1,000; rates beyond that are on Meta's
+[pricing page](https://developers.facebook.com/docs/whatsapp/pricing).
+
+**SIE.** Measured with SIE's own credit counts, warm cache:
+
+| Message | Credits |
 |---|---|
-| `id` | `messages[0].id` |
-| `sender_phone` | `messages[0].from` (add the `+`) |
-| `text` | `messages[0].text.body` |
-| `modality` | `messages[0].type` → `text`/`voice`/`photo`/`pdf` |
-| `media_file` | download `messages[0].{audio,image,document}.id`, save, pass the path |
-| `received_at` | `messages[0].timestamp` as ISO 8601 |
-| `language` | detect, or default to your most common |
+| Text, rule path | 4–5 |
+| Voice note | +22 (Whisper) |
+| Screenshot | +36 (OCR) |
+| PDF | +40 (docling) |
+| LLM agent path | 251 and 298 on the two messages measured |
 
-### Before you point it at a real number
+The embedding cache (`.cache/`) means task descriptions and intent examples are
+encoded once, not per message. Keep that directory between runs.
 
-- **Verify the webhook signature.** Without it anyone can POST you a message
-  claiming to be a client.
-- **Reply inside the 24-hour window.** Outside it, WhatsApp only allows
-  pre-approved template messages. The approval queue can easily sit longer than
-  a day, so handle the expiry rather than discovering it.
-- **Turn `auto_reply` off everywhere for the first week.** Watch the digest, see
-  what it *would* have sent, then enable one intent at a time.
-- **Replace `as_of` in `policy.yaml` with the real date.** It is pinned to
-  `2026-12-05` for the sample data, and every overdue calculation depends on it.
-- **Move the ledger to a database.** `ledger.json` is fine for a demo and wrong
-  for concurrent webhook calls.
-- **Persist the approval queue.** `ApprovalQueue` is in-memory, so a restart
-  loses anything pending.
-- **Keep `out/audit.jsonl`.** It is the only record of why the agent did what it
-  did, and the first thing you will want when a client disputes something. Note
-  that `Audit` truncates the file on construction — append instead if you are
-  running a long-lived process.
-- **Rate-limit per sender.** A loop between two bots is expensive in credits.
+---
 
-### Cost
+## Making it yours
 
-Measured on the sample inbox: roughly **2 SIE credits per message** on the rule
-path, about **40** on the LLM path. For a 50-message day that is ~100 credits if
-you stay on rules, which is why `run_agent.py` defaults to rules and only
-escalates when the classifier's margin was too thin to act on.
+### `data/policy.yaml`: what the agent may do
 
-The embedding cache (`.cache/`) means prototypes and task text are encoded once,
-not per message — the second run of the sample inbox makes zero embedding calls.
-Keep the cache directory between runs.
+| Setting | What it controls |
+|---|---|
+| `auto_reply` | Whether the agent may send without you. Start with `false`. |
+| `intent_min_margin` | How close the top two intents may be before it refuses to act. Raise it for anything irreversible. |
+| `requires_role`, `approval_over_inr` | Who approves what, and above which amount the manager must. |
+| `overdue_days_limit` | How overdue a client can be before new work is held. Per intent. |
+
+Edit in the Guardrails tab or by hand, then run `python tests/test_policy.py`.
+
+### `data/intents.json` and `data/intent_descriptions.yaml`: what it recognises
+
+To add an intent, add five or six example phrases to `intents.json` (in the
+languages your clients write), one description to `intent_descriptions.yaml`,
+and a block under `intents:` in `policy.yaml`.
+
+Write descriptions to separate an intent from the one it gets confused with,
+and keep a neighbouring intent's words out of them: putting "by tomorrow" under
+`payment_promise` once pulled in every message that mentioned a deadline.
+
+Measure on messages you did not tune on. `tests/eval_holdout.py` reads
+`data/holdout.json`; make your own from real chats, and once you have tuned
+against a file, it no longer counts as a holdout.
+
+### `agent/templates.py`: what it is allowed to say
+
+11 templates in English, Hindi and Hinglish, none containing an amount, price
+or date. `tests/test_memory_guard.py` renders all of them through the guard. A
+template that trips the guard is blocked at send time, which looks like silence
+rather than an error, so run the tests after adding one.
 
 ---
 
 ## Troubleshooting
 
-| Symptom | Cause |
+| Symptom | Likely cause |
 |---|---|
-| `SIE <model> failed after 3 attempts` | Model not in your catalogue, or cold start longer than the retry window. Check `list_models()`. |
-| Intent accuracy much worse than the README | Check `SIE_RERANK_MODEL`. The 0.6B reranker scores 9/20 against the 4B's 19/20. |
-| Everything comes back `hold` with "intent not clear enough" | `intent_min_margin` too high for your messages, or stage-1 recall is missing the right intent. Run `tests/eval_intent.py`. |
-| Replies silently `blocked_by_guard` | The template contains an amount, price or date. Run `tests/test_memory_guard.py`. |
-| `no such tool` from the LLM engine | The model proposed a tool that is not registered. Harmless, it is told and retries. |
-| First run slow, later runs fast | Serverless cold start plus a cold embedding cache. Expected. |
+| Meta will not save the callback URL | Server not reachable over HTTPS, or `WHATSAPP_VERIFY_TOKEN` differs. Look for a 403 in the server log. |
+| URL saved but nothing arrives | Not subscribed to the `messages` webhook field. |
+| Every POST gets 401 | `WHATSAPP_APP_SECRET` is wrong, or is the token instead of the app secret. |
+| Every POST gets 500 | `WHATSAPP_APP_SECRET` is not set at all. |
+| Send fails with code 131047 | More than 24 hours since the sender's last message. WhatsApp only allows an approved template now. |
+| Send fails with 131026 | The recipient cannot receive (not on WhatsApp, or an old app). |
+| Voice notes held as "could not download" | Token lacks permission or expired. |
+| A message took minutes | SIE serverless cold start. Later calls are fast. |
+| Intent accuracy much worse than the README | Check `SIE_RERANK_MODEL`: the 0.6B reranker scores 9/20 against the 4B's 19/20. |
+| Everything held as "intent not clear enough" | `intent_min_margin` too high for your messages. Run `tests/eval_holdout.py`. |

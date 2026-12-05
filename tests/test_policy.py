@@ -49,6 +49,29 @@ check("work_order inherits may_quote_price from defaults",
 check("work_order records what was overridden",
       "approval_over_inr" in wo["_overridden"] and "may_quote_price" not in wo["_overridden"])
 
+# approval authority must rise with the amount, never fall. This regressed once:
+# a refactor made small work orders need the manager and big ones only the owner.
+from agent.approvals import RANK
+from agent.oracle import oracle_deps
+from agent.pipeline import Pipeline
+
+_ledger = json.loads((root / "data" / "ledger.json").read_text(encoding="utf-8"))
+_msgs = json.loads((root / "data" / "messages.json").read_text(encoding="utf-8"))
+_m07 = next(m for m in _msgs if m["id"] == "m07")            # budget Rs 18,000
+_big = {**_m07, "id": "m07-big", "text": _m07["text"].replace("18,000", "35,000")}
+for label, pol in [("policy.yaml", P), ("owner.json", Policy.from_owner_dict(
+        json.loads((root / "data" / "owner.json").read_text(encoding="utf-8"))))]:
+    pipe = Pipeline(_ledger, pol, oracle_deps(_msgs + [_big]))
+    small, big = pipe.process(_m07), pipe.process(_big)
+    check(f"{label}: an 18k work order needs the owner", small["requires_role"] == "owner")
+    check(f"{label}: a 35k work order needs the manager", big["requires_role"] == "manager")
+    check(f"{label}: authority never falls as the amount rises",
+          RANK[big["requires_role"]] >= RANK[small["requires_role"]])
+    q = pipe.queue
+    check(f"{label}: the owner cannot approve the 35k order",
+          q.decide(big["queue_id"], True, "dev", "owner")["ok"] is False)
+    check(f"{label}: the manager can", q.decide(big["queue_id"], True, "asha", "manager")["ok"])
+
 # irreversible actions must demand a wider margin than cheap ones
 check("spam needs a clearer margin than request",
       P.for_intent("spam")["intent_min_margin"] > P.for_intent("request")["intent_min_margin"])

@@ -6,6 +6,11 @@ numpy>=2.0,<3
 PyYAML>=6.0,<7
 pydantic>=2.0,<3
 
-# Interface (streamlit run app.py). Not needed for run_demo.py or the tests.
+# WhatsApp webhook server (server.py) and Cloud API client (agent/whatsapp.py).
+starlette>=1.10,<2
+uvicorn>=0.55,<1
+httpx>=0.29,<1
+
+# Interface (streamlit run app.py). Not needed for the server or the tests.
 streamlit>=1.68,<2
 pandas>=2.2,<4

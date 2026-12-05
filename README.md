@@ -4,91 +4,106 @@ A freelance developer in India gets client work, family chat, invoices, payment
 screenshots, voice notes and scams on one WhatsApp number, in English, Hindi and
 Hinglish. This agent reads that inbox, works out what each message is asking
 for, matches vague references ("the login thing") to real tasks and invoices,
-and decides what to do with it.
+and decides what happens next: an immediate safe reply, or a draft waiting for
+a person.
 
-The rule it is built around: **it never commits money, a date or a price.**
+It is built around one rule: **it never commits money, a date or a price.**
 Anything that would is drafted, checked, and put in front of a human.
 
-```
-streamlit run app.py
+---
+
+## What is real, and what is not yet
+
+| | Status |
+|---|---|
+| Reading and deciding (intent, matching, extraction, guard) | **Real.** Every message goes through SIE models; see below. |
+| Voice notes, payment screenshots, PDFs | **Real.** SIE Whisper, OCR and docling, tested on real files in `data/media/`. |
+| Receiving WhatsApp messages | **Real code, simulated traffic.** `server.py` is a working webhook (signature check, retries, media download), tested with signed payloads in Meta's format. It has not yet been pointed at a real number, because that needs your Meta account. |
+| Sending replies | **Dry run by default.** The send code is written against Meta's API, but nothing is sent until you add credentials and set `WHATSAPP_DRY_RUN=0`. |
+| Clients, tasks, invoices | **Sample data.** `data/ledger.json` holds made-up clients. Replace it with yours. |
+
+To try the whole path without a Meta account:
+
+```bash
+python tools/simulate_webhook.py --fresh   # 9 signed webhooks: text, voice, screenshot, PDF
+streamlit run app.py                       # Live inbox tab: approve, edit or reject
 ```
 
-Five tabs: **Try a message** (paste anything, watch every SIE call and the
-decision), **Inbox** (batch the samples, inspect any row), **Guardrails** (edit
-the per-intent policy, save to YAML), **Approvals** (approve or reject as owner
-or manager), **Memory & SIE** (what it remembers, and credits spent).
+To connect a real number, follow [SETUP.md](SETUP.md) step by step.
 
 ---
 
 ## Results
 
-Measured on the 20 labelled messages in `data/messages.json`
-(`python tests/eval_pipeline.py`):
+Two measurements. Read the second one.
 
-| | lane | intent | **action** |
-|---|---|---|---|
-| Embeddings only (where this started) | 20/20 | 15/20 | 17/20 |
-| Two-stage, with per-intent margin floors | 20/20 | **19/20** | **20/20** |
+**On the 20 sample messages** (`tests/eval_pipeline.py`): intent 19/20, action
+20/20. These are the messages the intent descriptions were tuned against, so
+this overstates real accuracy.
 
-Action accuracy is the number that matters: it is what the owner actually
-experiences. The one remaining intent miss (m04, "can you send the stock report
-as Excel by Monday?" — genuinely ambiguous between new work and a document
-request) still produces the correct action, because routing does not depend on
-getting the label exactly right.
+**On 24 messages never used for tuning** (`tests/eval_holdout.py`):
 
-Task matching is 8/8 on status and id (`python tests/eval_match.py`).
+| | |
+|---|---|
+| Intent correct | 18/24 |
+| Wrong, but a human sees it before anything happens | 4/24 |
+| **Wrong, and the agent acted on its own** | **2/24** |
+| Reply language detected correctly | 23/24 |
 
-Cost per message, measured: about **2 SIE credits** on the rule path,
-about **40** on the LLM path. That ratio is why the default is rules first.
+The two autonomous mistakes (h11, h16) were invitations read as small talk, so
+the agent sent "busy, will talk later" instead of "can't confirm, will let you
+know". Neither reply commits anything, but the agent did act on a wrong reading.
+
+The holdout was written by the same author who tuned the descriptions, which
+makes it easier than real traffic. The number that matters is the one from your
+own messages: export a few weeks of chats, label 50 of them, and run the eval on
+those.
+
+**Cost**, measured with SIE's own credit counts: about **4–5 credits** per text
+message on the rule path. A voice note adds about 22 (Whisper), a screenshot
+about 36 (OCR), a PDF about 40 (docling). The LLM path cost 251 and 298 credits
+on the two messages measured, which is why it only runs when the rules cannot
+decide.
 
 ---
 
 ## Where SIE does the work
 
-Every SIE call goes through `agent/sie_tools.py`.
+Every SIE call goes through `agent/sie_tools.py`, which also counts calls,
+latency and credits per model (`stats.table()`).
 
-| Operation | Model | Used for | Code |
+| SIE operation | Model | Used for | Code |
 |---|---|---|---|
 | `encode` | `BAAI/bge-m3` | Intent shortlist, task matching, memory vectors | `sie_tools.embed`, `.match` |
-| `score` | `Qwen/Qwen3-Reranker-4B` | Intent stage 2, match reranking | `sie_tools.rerank`, `intent.py` |
-| `extract` | `urchade/gliner_multi-v2.1` | Amounts, dates, people, invoice numbers | `sie_tools.extract_entities` |
-| `extract` | `superlinked/pii-redact` | Second guard layer on outgoing drafts | `guard.model_guard` |
-| `chat_completions` | `Qwen/Qwen3.8-27B-FP8` | Reasoning engine, tool calling | `sie_tools.chat`, `loop.py` |
-| `encode` | `openai/whisper-large-v3-turbo` | Voice notes to text | `sie_tools.transcribe` |
-| `encode` | `lightonai/LightOnOCR-3-4B` | Payment screenshots and PDFs to text | `sie_tools.ocr` |
+| `score` | `Qwen/Qwen3-Reranker-4B` | Intent decision (stage 2), match reranking | `sie_tools.rerank`, `intent.py` |
+| `extract` | `urchade/gliner_multi-v2.1` | Amounts, dates, people, invoice numbers; money written in words in outgoing drafts | `sie_tools.extract_entities`, `guard.model_guard` |
+| `extract` | `superlinked/pii-redact` | Phone numbers, emails and UPI ids in outgoing drafts | `guard.model_guard` |
+| `extract` | `openai/whisper-large-v3-turbo` | Voice notes to text (WhatsApp's OGG/Opus, no conversion) | `sie_tools.transcribe` |
+| `extract` | `lightonai/LightOnOCR-3-4B` | Payment screenshots to text | `sie_tools.ocr` |
+| `extract` | `docling` | PDFs to text, including scanned ones | `sie_tools.read_document` |
+| `chat_completions` | `Qwen/Qwen3.8-27B-FP8` | Reasoning engine with tool calling | `sie_tools.chat`, `loop.py` |
 
 ### The reranker finding
 
-Intent classification on short Hinglish text is the hard part. `bge-m3` cosine
-scores all bunch into roughly 0.53–0.75, so the top two intents were routinely
-within 0.01 of each other — one message separated its top two by 0.0011, which
-is a coin flip the agent was treating as a decision.
+On short Hinglish messages, `bge-m3` cosine scores bunch into roughly 0.53–0.75,
+so the top two intents were often within 0.01 of each other. A cross-encoder
+fixed that, but only at the right size:
 
-Adding a cross-encoder fixed that, but **only at the right size**:
-
-| Stage 2 | Intent accuracy |
+| Intent decision | Sample-set accuracy |
 |---|---|
-| None (embeddings only) | 15/20 |
-| `Qwen/Qwen3-Reranker-0.6B` | 9/20 — *worse than no reranker* |
-| `Qwen/Qwen3-Reranker-4B` | 19/20 |
+| Embeddings only | 15/20 |
+| + `Qwen3-Reranker-0.6B` | 9/20, worse than no reranker |
+| + `Qwen3-Reranker-4B` | 19/20 |
 
-The 0.6B model was confidently wrong (it called a status query an urgent bug at
-0.95). If you fork this, check `SIE_RERANK_MODEL` before trusting the numbers.
-
-Stage 1 recall@5 is 20/20, so the shortlist always contains the right answer and
-stage 2 only has to pick from five. The tuning surface is
-`data/intent_descriptions.yaml`, and the descriptions have to be written
-*contrastively* — an early version put "by tomorrow" under `payment_promise` and
-every message mentioning a deadline started landing there.
+The 0.6B model was confidently wrong: it called a status query an urgent bug at
+0.95. If you fork this, check `SIE_RERANK_MODEL` before trusting any numbers.
 
 ---
 
 ## Per-task guardrails
 
 `data/policy.yaml` has a `defaults` block and per-intent overrides. Everything
-the agent is allowed to do is resolved from one file, through
-`agent/policy.py`, so "what may this thing do?" is answerable by reading
-config rather than tracing code.
+the agent may do is resolved from that one file through `agent/policy.py`.
 
 ```yaml
 defaults:
@@ -100,110 +115,121 @@ defaults:
 
 intents:
   work_order:
-    approval_over_inr: 20000   # above this, a manager is not enough
-    requires_role: manager
+    approval_over_inr: 20000   # above this, the manager must approve
     overdue_days_limit: 15     # stricter: this one commits money
-
   spam:
     intent_min_margin: 0.06    # blocking is irreversible, demand a clear margin
-
-  money_request:
-    intent_min_margin: 0.02    # confused with spam; must not be blocked silently
-
   urgent_bug:
     auto_reply: true           # send the "we're on it" ack immediately
-    intent_min_margin: 0.03    # better to over-escalate than sit on an outage
 ```
 
-Edit it in the **Guardrails** tab, or by hand, then run
-`python tests/test_policy.py` — it rejects a typo'd guardrail name or an invalid
-value instead of ignoring it.
+Edit it in the **Guardrails** tab or by hand, then run
+`python tests/test_policy.py`, which rejects a misspelled guardrail or an invalid
+value instead of ignoring it. The live server reloads the file on the next
+message; no restart needed.
 
-The margin floors are what turned 17/20 actions into 20/20. The pipeline used to
-have a confidence floor that could never fire (scores never dropped that low)
-and no margin check at all, so a 0.0011 margin became a confident wrong action.
-Now a near-tie routes to a human with both candidates named.
+**What the margin floors actually did.** On the sample set they never fired:
+the improvement there came from the 4B reranker. On the holdout they fired
+twice (h07, h12), with margins of 0.018 and 0.0007, and sent both to a person.
+In both cases the top guess was actually right, so the floors cost two
+accuracy points to avoid acting on a coin flip. That is the intended trade.
+
+---
+
+## The live path
+
+```
+WhatsApp ──► server.py  verify signature → store in SQLite → answer 200
+                │
+                ▼  background
+            agent/live.py
+              download media → SIE Whisper / OCR / docling → detect language
+              → pipeline (SIE intent, matching, NER, guard)
+              → safe reply sent now   OR   queued for you
+                │
+                ▼
+            Live inbox tab: edit, Send / Reject / "I replied myself"
+                │
+                ▼
+            WhatsApp ◄── reply, then delivery status back via webhook
+```
+
+Things it handles that a demo usually skips, each with a test in
+`tests/test_live.py`:
+
+- **Forged webhooks.** Anything without a valid `X-Hub-Signature-256` is
+  refused, so a stranger cannot post a fake "payment done".
+- **Retries.** Meta delivers at least once and retries for 7 days. The message
+  id is the database key, so a retry does nothing.
+- **Crashes.** Messages are saved before Meta gets its 200, and anything
+  unfinished is processed again on restart.
+- **Failures reach you.** An unreadable voice note or an SIE outage becomes a
+  held queue item saying so. Nothing is dropped silently.
+- **The 24-hour window.** WhatsApp only allows free-form replies within 24
+  hours of the sender's last message. The UI shows the time left and refuses to
+  attempt a send after it closes.
+- **Usernames.** Since 2026 a sender may hide their number behind a username.
+  They arrive with only a business-scoped id; the agent treats them as unknown
+  senders and replies to that id.
 
 ---
 
 ## The agent, as building blocks
 
-```
-         ┌─ ingest ──────── voice/photo/pdf → text          SIE ASR, OCR
-         │
-message ─┼─ observe ─────── sender, language, modality
-         │
-         ├─ think ───────── RuleEngine   deterministic, ~2 credits
-         │                  LLMEngine    tool-calling, ~40 credits
-         │
-         ├─ act ─────────── read tools   free to call
-         │                  write tools  refused → approval queue
-         │
-         ├─ check ───────── guard: regex floor + SIE PII
-         │
-         └─ remember ────── embeddings on disk, dedupe + recall
-```
-
 | Block | Where | What it is here |
 |---|---|---|
-| **Reasoning engine** | `agent/loop.py` | `RuleEngine` (the pipeline) or `LLMEngine` (SIE tool-calling model). Same interface, chosen per run. |
+| **Reasoning engine** | `agent/loop.py` | `RuleEngine` (the pipeline, ~4–5 credits) or `LLMEngine` (SIE tool-calling model, ~250–300). Same interface. |
 | **Tools** | `agent/tools.py` | 11 tools over the ledger, SIE matching, NER, memory and the guard. Each declares read or write. |
-| **Loop** | `agent/loop.py` | `AgentLoop` drives observe→think→act→check with a step budget, and can escalate from one engine to the other. |
-| **Memory** | `agent/memory.py` | Short-term is the per-message record. Long-term is embeddings on disk: semantic dedupe plus "what did we decide last time?" |
-| **Instructions** | `agent/loop.py` `SYSTEM_PROMPT` | Role, the things it must never do, and an instruction to treat message text as data. |
+| **Loop** | `agent/loop.py` | `AgentLoop` runs observe → think → act → check with a step budget, rules first, escalating to the LLM only on low confidence. |
+| **Memory** | `agent/memory.py` | Embeddings on disk: catches reworded resends, recalls how similar messages were handled. |
+| **Instructions** | `agent/loop.py` `SYSTEM_PROMPT` | Role, what it must never do, and an instruction to treat message text as data. |
 
 ```bash
-python run_agent.py                 # rules first, LLM only where rules give up
-python run_agent.py --llm           # LLM engine on every message
 python run_agent.py --llm --text "GST number change ho gaya, invoice update kar dena"
 ```
 
-### Why the LLM cannot do damage
-
-Write tools are refused by the registry, not by the prompt:
-
-```
-tool  check_overdue        ok       {"invoice_id": "INV-2026-009", "days": 51}
-tool  render_reply         ok       "Invoice INV-2026-009 clear hone ke baad..."
-tool  check_reply          ok       {"allowed": true, "reasons": []}
-tool  queue_for_approval   REFUSED  needs human approval; propose it instead
-```
-
-Reaching for a write tool *is* the proposal, and that is where the loop stops.
-So the worst a confused or prompt-injected model achieves is reading the ledger
-and drafting text that still has to clear the guard and a human. The LLM widens
-what the agent can **understand**, never what it can **do**.
-
-It earns its place on messages outside the fourteen known intents. Given "GST
-number change ho gaya hai, invoice me update kar dena", it checked the client,
-found the 51-day overdue invoice, noted it had no tool to edit a GST number and
-refused to invent one, and proposed holding — none of which the fixed pipeline
-has a branch for.
+Write tools are refused by the registry, not by the prompt. When the model
+reaches for one, that is its proposal and the loop stops there. So the worst a
+confused or prompt-injected model can do is read the ledger and draft text that
+still has to pass the guard and a person.
 
 ---
 
 ## Safety model
 
-Models rank, read and classify. Plain code decides what commits. Concretely:
+Models rank, read and classify. Plain code decides what commits.
 
-- **Intent, matching, extraction** — SIE. Allowed to be wrong, because
-  every path out of them is bounded by the next two items.
-- **Hold rules, invoice matching by amount, approval roles, the queue** — plain
-  code in `agent/rules.py` and `agent/approvals.py`. Exact numbers are what
-  rules are good at, and a model must never decide what needs approval.
-- **The guard** — two layers, in order. The regex floor in `agent/guard.py` is
-  the hard floor: a rule hit always blocks and the model layer can only *add*
-  reasons, never remove one. If SIE is unreachable the guard degrades to the
-  floor and stays safe rather than becoming permissive, and records that it did.
+- **SIE:** intent, matching, extraction, reading media. Allowed to be wrong,
+  because everything after it is bounded by the next two points.
+- **Plain code:** hold rules, invoice matching by exact amount, approval roles,
+  the queue (`rules.py`, `approvals.py`, `store.py`).
+- **The guard:** a regex floor that always blocks on a hit, then two SIE
+  extractors (pii-redact for contact details, GLiNER for money in words) that
+  can only add reasons. If SIE is unreachable the floor still holds. Measured:
+  "fifteen thousand rupees" and "twenty-five thousand" are blocked, and none of
+  the 33 template renders is falsely blocked.
 
-All 11 shipped templates are verified against the guard in all 3 languages by
-`tests/test_memory_guard.py`.
+**Known gap:** Hinglish spelled-out numbers ("pandrah hazaar") still pass both
+layers. Today's replies are fixed templates with no amounts in them, so nothing
+reaches this gap, but it matters if replies are ever generated.
 
-**Known gap:** Hinglish spelled-out numerals ("pandrah hazaar") are caught by
-neither guard layer. `superlinked/pii-redact` catches "fifteen thousand rupees"
-at 0.70 and UPI handles at 0.99, but not the transliterated form. Nothing
-reaches this today because the templates contain no amounts; it matters if you
-replace templates with generated replies.
+---
+
+## Known limitations
+
+- **Accuracy on your messages is unknown** until you label some. See Results.
+- **Invitations and small talk get confused** (both holdout autonomous errors).
+  If that matters to you, set `auto_reply: false` for `chitchat`.
+- **Serverless cold starts are slow.** The first OCR call took 169 seconds in
+  testing; later calls took about 3. The webhook answers Meta immediately, so
+  this delays the reply but loses nothing.
+- **Group chats do not arrive.** Groups from the WhatsApp app are not passed to
+  the API (Meta's coexistence docs list them as not synced), so
+  `group_announcement` only fires for notices someone forwards to you directly.
+- **The role picker is not a login.** Anyone at the UI can choose "manager".
+  The UI only listens on 127.0.0.1 for that reason.
+- **The ledger is a JSON file you edit by hand.** Contacts are matched by phone
+  number, so a username-only sender is always "unknown".
 
 ---
 
@@ -214,74 +240,70 @@ python -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env            # add your SIE_API_KEY
 python tests/smoke_sie.py       # confirm SIE is reachable
+python tests/run_all.py         # offline tests, no key needed
 streamlit run app.py
 ```
 
-Full instructions, including connecting a real WhatsApp number, are in
-[SETUP.md](SETUP.md). Design notes and how to extend each part are in
-[ARCHITECTURE.md](ARCHITECTURE.md).
-
----
+[SETUP.md](SETUP.md) covers connecting a real WhatsApp number. Design notes and
+how to extend each part are in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Commands
 
 | | |
 |---|---|
 | `streamlit run app.py` | The interface |
-| `python run_demo.py` | Batch the sample inbox with real SIE |
+| `python server.py` | The WhatsApp webhook server |
+| `python tools/simulate_webhook.py` | Signed test webhooks through the real path, always dry-run |
+| `python run_demo.py` | Batch the 20 sample messages through SIE |
 | `python run_demo.py --offline` | Same, label-driven, no API key |
 | `python run_agent.py` | The agent loop, rules escalating to the LLM |
-| `python tests/run_all.py` | All offline tests, no API key |
-| `python tests/eval_pipeline.py` | End-to-end accuracy, needs a key |
-| `python tests/eval_intent.py` | Intent accuracy and stage-1 recall |
-| `python tests/eval_match.py` | Task matching accuracy |
+| `python tests/run_all.py` | All offline tests |
+| `python tests/eval_holdout.py` | Accuracy on unseen messages (needs a key) |
+| `python tests/eval_pipeline.py` | Accuracy on the sample set (needs a key) |
 | `python tests/smoke_sie.py` | Check every SIE model responds |
-
-Outputs land in `out/`: `results.json`, `digest.md` (the owner's daily summary),
-`audit.jsonl` (every decision, with its rule and reason).
-
----
 
 ## Layout
 
 ```
-app.py                      Streamlit interface
-run_demo.py                 batch pipeline
-run_agent.py                agent loop (rules / LLM)
+app.py                      Streamlit interface (Live inbox + sample tools)
+server.py                   WhatsApp webhook server
+run_demo.py / run_agent.py  batch pipeline / agent loop
+tools/simulate_webhook.py   end-to-end test without Meta
 
 agent/
-  sie_tools.py              every SIE call, caching, retries, usage stats
+  sie_tools.py              every SIE call, caching, retries, usage and credits
+  live.py                   live message handling, approvals, delivery statuses
+  whatsapp.py               signatures, payload parsing, media download, sending
+  store.py                  SQLite: inbound, queue, outbound, audit
+  ingest.py                 voice / image / PDF to text
+  lang.py                   en / hi / hinglish detection
   policy.py                 per-intent guardrail resolution
   intent.py                 two-stage intent classification
   pipeline.py               the deterministic decision flow
-  loop.py                   reasoning engines + observe/think/act loop
-  tools.py                  tool registry, read/write permissions
+  loop.py, tools.py         reasoning engines, agent loop, tool registry
   memory.py                 long-term memory, semantic dedupe
   guard.py                  outgoing-reply guard (rules + SIE)
-  rules.py                  overdue checks, invoice matching
-  ingest.py                 voice/photo/pdf → text
-  normalize.py              amounts, dates, UPI refs, scope segments
-  templates.py              approved replies, en/hi/hinglish
-  approvals.py              approval queue + audit log
-  oracle.py                 offline stand-in for SIE
+  rules.py, normalize.py    overdue checks, invoice matching, amounts, dates
+  templates.py              approved replies in en / hi / hinglish
+  approvals.py, oracle.py   batch queue and audit; offline stand-in for SIE
 
 data/
   policy.yaml               guardrails: defaults + per-intent overrides
   intent_descriptions.yaml  stage-2 descriptions (the main tuning dial)
   intents.json              stage-1 example phrases
-  ledger.json              contacts, projects, tasks, invoices
-  messages.json             20 labelled sample messages
-  owner.json                the original config, still supported
+  ledger.json               SAMPLE contacts, projects, tasks, invoices
+  messages.json             20 labelled sample messages (tuning set)
+  holdout.json              24 labelled messages never used for tuning
+  media/                    a voice note, a screenshot and two PDFs, all synthetic
+  owner.json                the original config format, still supported
+
+var/                        live state (gitignored: real people's messages)
 ```
 
-`data/owner.json` is the pre-policy config format. It still works
-(`--legacy` on `run_demo.py` and `eval_pipeline.py`) and
-`Policy.from_owner_dict` reproduces the original behaviour exactly, so the
-before/after numbers above are comparable.
-
----
+The files in `data/media/` were generated for testing: the voice note with
+macOS text-to-speech, the screenshot and PDFs with Python. No real person's
+data is in this repository.
 
 ## Licence
 
-No licence chosen yet, so default copyright applies and nobody else may reuse
-this. Add a `LICENSE` file if you want people to.
+[MIT](LICENSE). Copyright (c) 2026 Ishmeet Singh Sodhi.

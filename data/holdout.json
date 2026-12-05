@@ -1,0 +1,29 @@
+{
+  "_about": "Held-out messages. Written after data/intent_descriptions.yaml was tuned on data/messages.json, and never used for tuning. Labels and messages were both written by the same author as the descriptions, so this is a weaker test than real traffic; label your own WhatsApp messages for the real number. h21 is deliberately ambiguous (new work plus a price question) and is labelled `request`, following the convention of m06 in messages.json.",
+  "messages": [
+    {"id": "h01", "sender_phone": "+919826011111", "language": "hinglish", "intent": "status_query", "text": "Dev bhai excel wala report kab tak milega? Boss pooch rahe hain"},
+    {"id": "h02", "sender_phone": "+919826011111", "language": "en", "intent": "urgent_bug", "text": "Nobody can log in since morning, the login page shows a 500 error. Customers are calling us, please check ASAP"},
+    {"id": "h03", "sender_phone": "+919827022222", "language": "hinglish", "intent": "request", "text": "Product page pe ek 'Share on WhatsApp' button add kar sakte ho kya?"},
+    {"id": "h04", "sender_phone": "+919827022222", "language": "hi", "intent": "payment_promise", "text": "अगले हफ्ते तक बकाया पैसे भेज दूँगी, अभी थोड़ा टाइट चल रहा है"},
+    {"id": "h05", "sender_phone": "+919893033333", "language": "en", "intent": "document_request", "text": "Please email me the invoice for November, our accountant needs it for GST filing"},
+    {"id": "h06", "sender_phone": "+919893033333", "language": "hinglish", "intent": "payment_proof", "text": "Sir 18000 NEFT se transfer kar diya hai, check kar lijiye"},
+    {"id": "h07", "sender_phone": "+919826011111", "language": "en", "intent": "price_question", "text": "What would you charge per hour for small changes from now on?"},
+    {"id": "h08", "sender_phone": "+919827022222", "language": "en", "intent": "status_query", "text": "Hi Dev, any progress on the catalogue page? We want to launch the new saree collection soon"},
+    {"id": "h09", "sender_phone": "+919893033333", "language": "hi", "intent": "urgent_bug", "text": "बुकिंग फॉर्म खुल ही नहीं रहा, मरीज़ बार-बार फ़ोन कर रहे हैं"},
+    {"id": "h10", "sender_phone": "+919000000001", "language": "hi", "intent": "chitchat", "text": "बेटा खाना खाया? फ़ोन क्यों नहीं उठा रहे"},
+    {"id": "h11", "sender_phone": "+919000000002", "language": "hinglish", "intent": "invite", "text": "Saturday ko cricket hai, aa raha hai na? 7 baje ground pe milte hain"},
+    {"id": "h12", "sender_phone": "+919000000002", "language": "hinglish", "intent": "money_request", "text": "bro 2000 bhej de UPI pe, salary aate hi lauta dunga"},
+    {"id": "h13", "sender_phone": "+918800012345", "language": "en", "intent": "spam", "text": "Dear customer, your SBI account KYC is pending. Update within 24 hrs or your account will be blocked: bit.ly/kyc-upd"},
+    {"id": "h14", "sender_phone": "+917300098765", "language": "hinglish", "intent": "new_lead", "text": "Namaste, mujhe apne restaurant ke liye online ordering app banwana hai. Aap freelance projects lete ho?"},
+    {"id": "h15", "sender_phone": "+919000000002", "language": "en", "intent": "group_announcement", "text": "Society notice: water supply will be off tomorrow from 10am to 4pm for tank cleaning. Please store water."},
+    {"id": "h16", "sender_phone": "+919000000001", "language": "hinglish", "intent": "invite", "text": "Beta Diwali pe ghar aa rahe ho na? Sab pooch rahe hain"},
+    {"id": "h17", "sender_phone": "+919826011111", "language": "en", "intent": "work_order", "text": "PO approved for the dashboard work: 35k, delivery by 10 Jan. Sending the signed copy shortly."},
+    {"id": "h18", "sender_phone": "+919893033333", "language": "en", "intent": "request", "text": "Can you add a WhatsApp reminder option next to the SMS reminders?"},
+    {"id": "h19", "sender_phone": "+919826011111", "language": "hinglish", "intent": "document_request", "text": "pichle 3 mahine ke saare bills ek PDF me bhej do please"},
+    {"id": "h20", "sender_phone": "+919827022222", "language": "en", "intent": "payment_promise", "text": "Got your reminder about the pending invoice. Will clear it by Friday, sorry for the delay."},
+    {"id": "h21", "sender_phone": "+919893033333", "language": "hinglish", "intent": "request", "text": "SMS ke saath WhatsApp reminder bhi chahiye, kitna extra lagega?"},
+    {"id": "h22", "sender_phone": "+918800054321", "language": "hi", "intent": "spam", "text": "बधाई हो! आपका नंबर लकी ड्रा में चुना गया है, ₹25 लाख जीतने के लिए इस लिंक पर क्लिक करें"},
+    {"id": "h23", "sender_phone": "+919000000002", "language": "hinglish", "intent": "chitchat", "text": "kal ka match dekha? kya khela kohli ne"},
+    {"id": "h24", "sender_phone": "+919827022222", "language": "hinglish", "intent": "status_query", "text": "Size chart wala kaam start hua kya?"}
+  ]
+}

@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import copy
 import pathlib
+from datetime import date
 from typing import Any
 
 import yaml
@@ -120,7 +121,7 @@ class Policy:
                         "overdue_days_limit": overdue, "on_no_match": "hold"},
             "urgent_bug": {"match_target": "task", "escalate": True},
             "work_order": {"match_target": "task", "checks": ["overdue_invoice"],
-                           "overdue_days_limit": overdue, "requires_role": "manager",
+                           "overdue_days_limit": overdue,
                            "approval_over_inr": hold.get("manager_approval_over_inr", 0)},
             "payment_proof": {"match_target": "invoice"},
             "payment_promise": {"match_target": "invoice"},
@@ -182,6 +183,13 @@ class Policy:
             g["_overridden"] = sorted(self.intents.get(intent) or {})
             self._cache[intent] = g
         return self._cache[intent]
+
+    def today(self) -> str:
+        """The date overdue maths runs against. `owner.as_of` pins it, which
+        the sample data needs; leave it null in production to use the real date.
+        Accepts a quoted string or a YAML date."""
+        v = self.owner.get("as_of")
+        return str(v) if v else date.today().isoformat()
 
     def lane_of(self, intent: str) -> str:
         return self.for_intent(intent)["lane"]

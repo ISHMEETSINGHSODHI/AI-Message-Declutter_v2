@@ -39,7 +39,8 @@ NER_MODEL = os.getenv("SIE_NER_MODEL", "urchade/gliner_multi-v2.1")
 GUARD_MODEL = os.getenv("SIE_GUARD_MODEL", "fastino/gliguard-LLMGuardrails-300M")
 PII_MODEL = os.getenv("SIE_PII_MODEL", "superlinked/pii-redact")
 ASR_MODEL = os.getenv("SIE_ASR_MODEL", "openai/whisper-large-v3-turbo")
-OCR_MODEL = os.getenv("SIE_OCR_MODEL", "lightonai/LightOnOCR-3-4B")
+OCR_MODEL = os.getenv("SIE_OCR_MODEL", "lightonai/LightOnOCR-3-4B")   # keeps table layout; GLM-OCR also works
+DOC_MODEL = os.getenv("SIE_DOC_MODEL", "docling")
 LLM_MODEL = os.getenv("SIE_LLM_MODEL", "Qwen/Qwen3.8-27B-FP8")
 
 CACHE_DIR = pathlib.Path(os.getenv("SIE_CACHE_DIR", ROOT / ".cache"))
@@ -114,10 +115,19 @@ def get_client():
 
 
 def _credits(res) -> float:
-    if isinstance(res, dict):
-        u = res.get("usage") or {}
-        return float(u.get("credits_charged") or 0)
-    return 0.0
+    """Credits for one request. SIE reports them in different places by
+    operation: `score` and chat put them in top-level `usage`, while `encode`
+    and `extract` only report them under `request`. A batch encode repeats the
+    same request block on every item, so reading the first item is correct."""
+    if not isinstance(res, dict):
+        return 0.0
+    usage = res.get("usage") or {}
+    if usage.get("credits_charged") is not None:
+        return float(usage["credits_charged"])
+    req = res.get("request") or {}
+    if req.get("credits_debited") is not None:
+        return float(req["credits_debited"])
+    return float((req.get("usage") or {}).get("credits_charged") or 0)
 
 
 def _call(model: str, fn, items: int = 1, tries: int = 3, delay: float = 3.0):
@@ -316,10 +326,10 @@ PII_RISK = {
 
 
 def find_pii(text: str, min_score: float = 0.5, model: str | None = None) -> list[dict]:
-    """PII spans in a draft, via SIE. Used as the model layer of agent/guard.py.
+    """PII spans in a draft, via SIE. Half of the model layer in agent/guard.py.
 
-    Catches what the regex floor cannot: it tags `fifteen thousand rupees` and
-    reads UPI handles as email addresses, both at ~0.99 on our samples.
+    Measured: phone numbers at 0.99, UPI handles tagged as email at 1.0. It does
+    NOT tag money; the guard uses GLiNER (extract_entities) for that.
     """
     model = model or PII_MODEL
     from sie_sdk.types import Item
@@ -330,27 +340,51 @@ def find_pii(text: str, min_score: float = 0.5, model: str | None = None) -> lis
 
 
 # ------------------------------------------------------- speech / image text
-def transcribe(path: str | pathlib.Path, model: str | None = None) -> str:
-    """Voice note -> text (SIE ASR). Called by agent/ingest.py when a message
-    actually carries an audio file."""
+# All three go through `extract`. Verified against real files:
+#   whisper   OGG/Opus voice note (WhatsApp's own format) and WAV -> data.text
+#   OCR       PNG payment screenshot -> entities[label=markdown].text
+#   docling   text PDF -> data.text; scanned PDF needs options={"ocr": True}
+
+def _first(res):
+    if isinstance(res, list):
+        return res[0] if res else {}
+    return res or {}
+
+
+def transcribe(path: str | pathlib.Path, model: str | None = None) -> dict:
+    """Voice note -> {text, duration_ms}. Accepts WhatsApp's OGG/Opus as-is,
+    so no ffmpeg step is needed."""
     model = model or ASR_MODEL
     from sie_sdk.types import Item
     p = pathlib.Path(path)
-    res = _call(model, lambda: get_client().encode(model, Item(audio=p.read_bytes())))
-    if isinstance(res, list):
-        res = res[0] if res else {}
-    return (res.get("text") or res.get("transcript") or "").strip()
+    res = _first(_call(model, lambda: get_client().extract(model, Item(audio=p))))
+    data = res.get("data") or {}
+    return {"text": (data.get("text") or "").strip(), "duration_ms": data.get("duration_ms")}
 
 
 def ocr(path: str | pathlib.Path, model: str | None = None) -> str:
-    """Payment screenshot or PDF -> text (SIE OCR)."""
+    """Image (payment screenshot, photo of a bill) -> text. The model returns
+    markdown, sometimes with HTML tables; agent/ingest.py flattens that."""
     model = model or OCR_MODEL
     from sie_sdk.types import Item
     p = pathlib.Path(path)
-    res = _call(model, lambda: get_client().encode(model, Item(image=p.read_bytes())))
-    if isinstance(res, list):
-        res = res[0] if res else {}
-    return (res.get("text") or "").strip()
+    res = _first(_call(model, lambda: get_client().extract(model, Item(images=[p]))))
+    parts = [e.get("text", "") for e in res.get("entities") or []
+             if e.get("label") in ("markdown", "text")]
+    return "\n".join(x for x in parts if x).strip()
+
+
+def read_document(path: str | pathlib.Path, model: str | None = None) -> str:
+    """PDF -> text, in one call with OCR on. Measured: a text PDF comes back
+    identical with or without OCR at the same 40 credits, while a scanned PDF
+    returns nothing without it. A text-first-then-OCR fallback would only
+    double the cost of scanned PDFs."""
+    model = model or DOC_MODEL
+    from sie_sdk.types import Item
+    p = pathlib.Path(path)
+    res = _first(_call(model, lambda: get_client().extract(
+        model, Item(document=p), options={"ocr": True})))
+    return ((res.get("data") or {}).get("text") or "").strip()
 
 
 # ----------------------------------------------------------------------- llm

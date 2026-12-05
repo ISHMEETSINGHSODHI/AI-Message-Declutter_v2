@@ -130,8 +130,14 @@ the stats and the retry logic.
 
 ```
 rule_guard(text)   regex. deterministic, offline, free. THE FLOOR.
-model_guard(text)  SIE PII extraction. may only ADD reasons.
+model_guard(text)  SIE pii-redact (phones, emails, UPI ids) + GLiNER
+                   (money written in words). may only ADD reasons.
 ```
+
+An earlier version used pii-redact alone and claimed it caught spelled-out
+money. It does not tag money at all; that claim came from a GLiNER result
+being attributed to the wrong model. GLiNER now covers it (0.65 on "fifteen
+thousand rupees"), with no false blocks across all 33 template renders.
 
 The ordering is the safety property. A rule hit always blocks. If SIE is
 unreachable, `model_guard` returns `ok: False`, the rule verdict stands, and the
@@ -171,8 +177,9 @@ stops. An earlier version let it argue with the refusal until it ran out of
 steps, which read as a failure when it was actually correct behaviour.
 
 `AgentLoop.escalate_to` is the useful configuration: rules first, LLM second.
-The rule path is ~2 credits and handles the 14 known intents at 20/20. The LLM
-path is ~40 credits and handles what the rules have no branch for. Running the
+The rule path costs 4–5 credits per text message and handles the 14 known
+intents. The LLM path cost 251 and 298 credits on the two messages measured,
+about 70 times more, and handles what the rules have no branch for. Running the
 expensive one on everything wastes both.
 
 **To extend:** register tools with `writes=True` for anything that changes state.
@@ -187,19 +194,73 @@ decision layer be tested with no key and no network.
 
 ---
 
+## The live path: `server.py`, `live.py`, `whatsapp.py`, `store.py`
+
+```
+POST /webhook
+  verify X-Hub-Signature-256 ─── refuse on mismatch, 500 if no app secret
+  parse_webhook ──────────────── Meta payload → the messages.json shape
+  store.claim_inbound ────────── INSERT OR IGNORE on WhatsApp's message id
+  200 to Meta
+        │ background
+        ▼
+LiveAgent.handle
+  _read    (no lock)  download media → ingest: SIE Whisper / OCR / docling
+  _decide  (lock)     reload config if changed → detect language
+                      → Pipeline.process → auto-send, or store.enqueue
+Responder.approve (UI)
+  role check → 24 h window check → store.claim (pending→sending) → send
+  → store.finish, or hand back to pending on a transient failure
+status webhooks → store.outbound_status (sent / delivered / read / failed)
+```
+
+Decisions worth knowing before changing any of it:
+
+- **Persist, then acknowledge.** Meta retries anything that is not a fast 200,
+  and keeps retrying for 7 days. So the message is written to SQLite first, the
+  200 goes back, and the slow SIE work happens after. `recover()` re-runs
+  anything stuck at `received`, which covers a crash in between.
+- **The message id is the dedupe key.** Retries are routine, not exceptional.
+  The pipeline's own `(phone, text, timestamp)` check is cleared after every
+  message in live mode because the store does this job properly.
+- **Reading runs outside the lock.** OCR took 169 s on one cold start. The
+  pipeline is not thread-safe, so deciding is serialised, but one slow
+  screenshot should not stall the text messages behind it.
+- **Every failure becomes a queue item.** A download error, an unreadable file
+  or an exception in the pipeline is held for the owner with the reason. There
+  is no code path that drops a message without a trace.
+- **Approval is compare-and-set.** `store.claim` moves an item from `pending`
+  to `sending` in one UPDATE, so two open browser tabs cannot both send it.
+- **The window is checked before sending, not discovered after.** It runs
+  from the sender's *latest* message, which can reopen it for an older item.
+- **Config reloads on mtime.** The Guardrails tab writes `policy.yaml` while
+  the server runs; without the reload, the UI would show one set of limits
+  and the server would enforce another.
+- **Simulated and real state never mix.** The simulator writes `var/sim.db`
+  and its own memory. The batch demo's memory lives in `.cache/`. The live
+  agent's memory lives in `var/memory`, because the sample messages share
+  phone numbers with the simulator and a real inbox must not be deduped
+  against made-up history. And a simulated inbox can never send, whatever
+  `.env` says.
+
+---
+
 ## Testing
 
 | | Needs a key | Tests |
 |---|---|---|
-| `tests/run_all.py` | no | all four offline files |
+| `tests/run_all.py` | no | all five offline files |
 | `test_offline.py` | no | normalisers, match logic, fixtures |
 | `test_pipeline_offline.py` | no | 20 messages → expected actions, roles |
-| `test_policy.py` | no | resolution, validation, legacy bridge, tool permissions |
+| `test_policy.py` | no | resolution, validation, legacy bridge, tool permissions, approval authority |
 | `test_memory_guard.py` | no | dedupe, recall, persistence, guard layering, all templates |
+| `test_live.py` | no | signatures, handshake, parsing, retries, window, approvals, recovery, reload |
+| `eval_holdout.py` | yes | **accuracy on messages never tuned on**; wrong-and-autonomous count |
 | `eval_intent.py` | yes | intent accuracy, stage-1 recall, margin behaviour |
 | `eval_match.py` | yes | task matching |
-| `eval_pipeline.py` | yes | end-to-end against labels |
+| `eval_pipeline.py` | yes | end-to-end against labels (the tuning set) |
 | `smoke_sie.py` | yes | every configured model responds |
+| `tools/simulate_webhook.py` | yes | the live path end to end, real SIE and media |
 
 The split matters: the offline tests assert *logic* and must stay deterministic.
 The evals measure *model quality* and will drift as models change. Do not merge
@@ -209,17 +270,23 @@ them, or a model regression starts looking like a broken build.
 
 ## Things worth fixing next
 
-- **`ApprovalQueue` is in-memory.** A restart loses anything pending. It needs a
-  table before this handles real messages.
-- **`Audit` truncates on construction.** Fine for a batch run, wrong for a
-  long-lived webhook process.
-- **`ledger.json` is read at startup and never reloaded.** Concurrent webhook
-  calls need a database.
-- **The Hinglish numeral gap in the guard.** `pandrah hazaar` passes both layers.
-  Latent while templates are fixed; a real hole if replies become generated.
-- **m04 is arguably mislabelled.** "Can you send the stock report as Excel by
-  Monday?" is labelled `request` because a task exists for building that export,
-  but `document_request` is a defensible reading. It is the only remaining intent
-  miss and the action is correct either way.
-- **`model_guard` ignores `guard.block_on` in `policy.yaml`.** The list is
-  currently documentation rather than configuration.
+- **Read the owner's phone replies.** With coexistence, Meta sends copies of
+  what the owner types in the WhatsApp Business app on the
+  `smb_message_echoes` field. The parser ignores that field today, so the
+  owner has to click "I replied myself". Matching echoes to pending items would
+  close them automatically.
+- **Templates for after 24 hours.** Once the window closes, the only option is
+  an approved template message. The agent marks the item `window_closed` and
+  stops; it could offer a pre-approved "Dev will get back to you" template.
+- **A login for the UI.** The role picker is a label, not authentication.
+- **The ledger is a hand-edited JSON file**, matched by phone number only, so
+  username-only senders are always unknown. A small contacts table keyed on
+  both phone and BSUID would fix both.
+- **`Memory` grows by `np.vstack` per message,** which copies the whole matrix
+  each time. Fine for thousands of messages, slow for hundreds of thousands.
+- **The Hinglish numeral gap in the guard.** "pandrah hazaar" passes both
+  layers. Latent while replies are fixed templates.
+- **`guard.block_on` in `policy.yaml` is not read.** The list documents the
+  reasons but does not configure them.
+- **One process only.** The lock is in-process; multiple uvicorn workers would
+  run two pipelines against one SQLite file without coordination.

@@ -113,11 +113,11 @@ def show_intent(rec: dict) -> None:
     if it.get("shortlist"):
         st.caption("Stage 1, SIE embeddings - shortlist")
         st.dataframe(pd.DataFrame(it["shortlist"], columns=["intent", "cosine"]),
-                     hide_index=True, use_container_width=True)
+                     hide_index=True, width="stretch")
     if it.get("top3"):
         st.caption(f"Final ranking - {it.get('source', '')}")
         st.dataframe(pd.DataFrame(it["top3"], columns=["intent", "score"]),
-                     hide_index=True, use_container_width=True)
+                     hide_index=True, width="stretch")
 
 
 def show_match(rec: dict) -> None:
@@ -141,7 +141,7 @@ def show_match(rec: dict) -> None:
                  + (f"  ·  {mm.get('stage', '')}" if mm.get("stage") else ""))
         if mm.get("candidates"):
             st.dataframe(pd.DataFrame(mm["candidates"]), hide_index=True,
-                         use_container_width=True)
+                         width="stretch")
 
 
 def show_extracted(rec: dict) -> None:
@@ -153,7 +153,7 @@ def show_extracted(rec: dict) -> None:
     c[3].write(f"**Relative date**  \n{ex.get('relative_date')}")
     if ex.get("entities"):
         st.caption(f"SIE NER - {sie_tools.NER_MODEL}")
-        st.dataframe(pd.DataFrame(ex["entities"]), hide_index=True, use_container_width=True)
+        st.dataframe(pd.DataFrame(ex["entities"]), hide_index=True, width="stretch")
 
 
 def show_reply(rec: dict) -> None:
@@ -177,7 +177,7 @@ def show_reply(rec: dict) -> None:
                        f"{m['reasons'] or 'nothing found'}")
             if m.get("spans"):
                 st.dataframe(pd.DataFrame(m["spans"]), hide_index=True,
-                             use_container_width=True)
+                             width="stretch")
         else:
             st.caption(f"SIE guard layer unavailable, regex floor still applied. "
                        f"{m.get('error', '')}")
@@ -191,7 +191,7 @@ def show_policy(rec: dict) -> None:
         return
     rows = [{"guardrail": k, "value": v, "source": "intent override" if k in overrides
              else "default"} for k, v in pol.items()]
-    st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+    st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
     st.caption(f"Overridden for this intent: {overrides or 'nothing, all defaults'}")
 
 
@@ -225,8 +225,127 @@ st.title("WhatsApp Triage Agent")
 st.caption("Classifies, matches and routes incoming messages on SIE. "
            "Nothing that commits money, a date or a price is ever sent without a human.")
 
-tab_try, tab_inbox, tab_rails, tab_appr, tab_mem = st.tabs(
-    ["Try a message", "Inbox", "Guardrails", "Approvals", "Memory & SIE"])
+tab_live, tab_try, tab_inbox, tab_rails, tab_appr, tab_mem = st.tabs(
+    ["Live inbox", "Try a message", "Inbox (samples)", "Guardrails", "Approvals (samples)",
+     "Memory & SIE"])
+
+# ---- live inbox: real (or simulated) WhatsApp traffic -----------------------
+SOURCE_LABEL = {
+    "sie_asr": f"voice note, transcribed by SIE ({sie_tools.ASR_MODEL})",
+    "sie_ocr": f"image, read by SIE ({sie_tools.OCR_MODEL})",
+    "sie_docling": f"document, read by SIE ({sie_tools.DOC_MODEL})",
+    "download_failed": "media could not be downloaded",
+    "read_failed": "media could not be read",
+    "missing_file": "media file missing",
+}
+
+
+@st.cache_resource
+def live_store(path: str):
+    from agent.store import Store
+    return Store(path)
+
+
+with tab_live:
+    from agent.live import Responder
+    from agent.whatsapp import WhatsAppClient
+
+    var = ROOT / "var"
+    dbs = sorted(var.glob("*.db")) if var.exists() else []
+    if not dbs:
+        st.info("No live messages yet.\n\n"
+                "- **Without a Meta account:** `python tools/simulate_webhook.py` plays nine "
+                "realistic webhooks (voice note, screenshot, PDF included) through the real path.\n"
+                "- **With WhatsApp connected:** `python server.py`, then follow SETUP.md.")
+    else:
+        names = [p.name for p in dbs]
+        pick = st.selectbox("Inbox", names,
+                            index=names.index("agent.db") if "agent.db" in names else 0,
+                            format_func=lambda n: f"{n} ({'simulated' if 'sim' in n else 'real WhatsApp'})")
+        simulated = "sim" in pick
+        store = live_store(str(var / pick))
+        # A simulated inbox holds sample numbers that may belong to real people:
+        # approving there can never send, whatever .env says.
+        client = WhatsAppClient(dry_run=True) if simulated else WhatsAppClient()
+        responder = Responder(store, client)
+
+        if client.dry_run:
+            st.info("**Dry run.** Approving records exactly what would be sent; nothing reaches WhatsApp.")
+        else:
+            st.warning("**Live.** Approving sends a real WhatsApp message.")
+
+        n = store.counts()
+        c = st.columns(5)
+        c[0].metric("Waiting for you", n["pending"])
+        c[1].metric("Messages received", n["inbound"])
+        c[2].metric("Replies sent", n["outbound"])
+        c[3].metric("Failed to process", n["failed"])
+        role = c[4].radio("Acting as", ["owner", "manager"], key="live-role",
+                          help="Not a login: anyone at this screen can pick either. "
+                               "Keep the UI on localhost (see .streamlit/config.toml).")
+        if st.button("Refresh", key="live-refresh"):
+            st.rerun()
+
+        for item in store.pending():
+            w = responder.window(item)
+            who = item["sender_name"] or item["sender_phone"] or item["sender_bsuid"]
+            with st.container(border=True):
+                head = st.columns([4, 2, 2])
+                head[0].markdown(f"**#{item['id']} · {who}** "
+                                 f"({item['sender_type'] or 'unknown'}) · {item['received_at']}")
+                head[1].markdown(f"needs **{item['requires_role']}**")
+                head[2].markdown(f"⏱ {w['hours_left']} h left to reply" if w["open"]
+                                 else "⛔ 24 h window closed")
+                st.markdown(f"> {item['message_text'] or '(no text)'}")
+                src = SOURCE_LABEL.get(item["ingest_source"] or "")
+                st.caption(" · ".join(x for x in [
+                    src, f"intent {item['intent']}" if item["intent"] else None,
+                    f"{ACTION_COLOUR.get(item['action'], '')} {item['action']}", item["reason"]] if x))
+                if item.get("error"):
+                    st.error(f"Last send failed: {item['error']}")
+
+                draft = st.text_area("Reply", item["draft"] or "", key=f"live-draft-{item['id']}",
+                                     height=80, placeholder="Write a reply, or close this item.")
+                edited = draft.strip() != (item["draft"] or "").strip()
+                g = check_reply(draft) if draft.strip() else {"allowed": True, "reasons": []}
+                confirm = True
+                if not g["allowed"]:
+                    st.warning(f"This reply would trip the agent's guard: {', '.join(g['reasons'])}. "
+                               "The guard stops the *agent* committing you; you may, but say so.")
+                    confirm = st.checkbox("I'm sending this as myself", key=f"live-ok-{item['id']}")
+
+                b = st.columns([1, 1, 1.4, 3])
+                if b[0].button("Send", key=f"live-send-{item['id']}", type="primary",
+                               disabled=not (w["open"] and draft.strip() and confirm)):
+                    r = responder.approve(item["id"], by=role, role=role, text=draft)
+                    if r["ok"]:
+                        st.success(f"Sent{' (dry run)' if r.get('dry_run') else ''}: {r['wamid']}")
+                    else:
+                        st.error(r["error"])
+                if b[1].button("Reject", key=f"live-reject-{item['id']}"):
+                    responder.reject(item["id"], by=role, role=role)
+                    st.rerun()
+                if b[2].button("I replied myself", key=f"live-done-{item['id']}"):
+                    responder.mark_handled(item["id"], by=role, role=role)
+                    st.rerun()
+                if edited:
+                    b[3].caption("Edited: your text will be sent, not the draft.")
+
+        with st.expander("Sent replies and delivery status"):
+            out = store.recent_outbound(50)
+            st.dataframe(pd.DataFrame([{k: r[k] for k in ("created_at", "source", "to_phone", "to_bsuid",
+                                                           "status", "body", "error")} for r in out])
+                         if out else pd.DataFrame(), hide_index=True, width="stretch")
+        with st.expander("Everything received"):
+            rows = store.recent_inbound(100)
+            st.dataframe(pd.DataFrame(rows) if rows else pd.DataFrame(), hide_index=True,
+                         width="stretch")
+        with st.expander("Decided"):
+            done = store.recent_queue(50)
+            st.dataframe(pd.DataFrame([{k: r[k] for k in ("id", "status", "sender_name", "action",
+                                                           "decided_by", "decided_at", "sent_text", "error")}
+                                       for r in done]) if done else pd.DataFrame(),
+                         hide_index=True, width="stretch")
 
 # ---- try a message ----------------------------------------------------------
 with tab_try:
@@ -250,12 +369,13 @@ with tab_try:
                                  if v == src["sender_phone"]), sender_label)
         text = st.text_area("Message", default, height=140,
                             placeholder="bhai login page ka bug fix ho gaya kya?")
-        run = st.button("Process", type="primary", use_container_width=True)
+        run = st.button("Process", type="primary", width="stretch")
 
     if run and text.strip():
-        msg = {"id": "live", "sender_phone": senders[sender_label], "modality": modality,
-               "language": language, "text": text.strip(), "media_file": None,
-               "fixture_text": False, "received_at": policy.owner.get("as_of", "") + "T12:00",
+        import uuid
+        msg = {"id": f"try-{uuid.uuid4().hex[:8]}", "sender_phone": senders[sender_label],
+               "modality": modality, "language": language, "text": text.strip(), "media_file": None,
+               "fixture_text": False, "received_at": f"{policy.today()}T12:00",
                "expected": {}, "duplicate_of": None}
         if offline:
             st.warning("Offline mode is label-driven and cannot classify a new message. "
@@ -306,7 +426,7 @@ with tab_inbox:
                                          ("queue_for_owner", "hold", "escalate_to_owner")))
         c[3].metric("Auto-handled", sum(1 for r in results if r["action"] in
                                         ("auto_reply", "auto_reply_holding", "ask_sender")))
-        st.dataframe(df, hide_index=True, use_container_width=True)
+        st.dataframe(df, hide_index=True, width="stretch")
 
         pick = st.selectbox("Inspect", [r["message_id"] for r in results])
         show_record(next(r for r in results if r["message_id"] == pick))
@@ -378,9 +498,9 @@ with tab_rails:
     st.divider()
     st.markdown("**All overrides across every intent**")
     diff = policy.diff_table()
-    st.dataframe(pd.DataFrame(diff) if diff else pd.DataFrame(
+    st.dataframe(pd.DataFrame(diff).astype(str) if diff else pd.DataFrame(
         columns=["intent", "guardrail", "default", "override"]),
-        hide_index=True, use_container_width=True)
+        hide_index=True, width="stretch")
 
     with st.expander("Test the outgoing guard on any text"):
         probe = st.text_input("Draft text", "Sure, I can do it for fifteen thousand by Monday")
@@ -422,7 +542,7 @@ with tab_appr:
             st.dataframe(pd.DataFrame([
                 {"id": i, "status": v["status"], "action": v["action"],
                  "message": v["message_id"]} for i, v in decided.items()]),
-                hide_index=True, use_container_width=True)
+                hide_index=True, width="stretch")
 
 # ---- memory and SIE usage ---------------------------------------------------
 with tab_mem:
@@ -434,7 +554,7 @@ with tab_mem:
             st.info("No SIE calls yet.")
         else:
             st.dataframe(pd.DataFrame([{"model": k, **v} for k, v in s["models"].items()]),
-                         hide_index=True, use_container_width=True)
+                         hide_index=True, width="stretch")
             c = st.columns(3)
             c[0].metric("Total calls", s["total_calls"])
             c[1].metric("Credits", s["total_credits"])
@@ -455,7 +575,7 @@ with tab_mem:
                         {"score": h["score"], "id": h.get("message_id"),
                          "intent": h.get("intent"), "action": h.get("action"),
                          "text": h["text"][:60]} for h in hits]),
-                        hide_index=True, use_container_width=True)
+                        hide_index=True, width="stretch")
                 else:
                     st.caption("Nothing similar remembered yet.")
             if st.button("Save memory to disk"):

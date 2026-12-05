@@ -1,0 +1,8 @@
+# The Live tab can send WhatsApp messages and has no login. Keep it on this
+# machine only. Streamlit's default listens on every interface, which put the
+# UI on the local network (and printed an "External URL") during testing.
+[server]
+address = "127.0.0.1"
+
+[browser]
+gatherUsageStats = false

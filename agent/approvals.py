@@ -1,13 +1,20 @@
 """Approval queue + audit log. Anything that commits money, or that a rule held, waits here."""
 import json, pathlib, itertools
+from collections import deque
 from datetime import datetime, timezone
 
 RANK = {"owner": 1, "manager": 2}
 
 class Audit:
-    def __init__(self, path: str | None = None):
-        self.path, self.events = (pathlib.Path(path) if path else None), []
-        if self.path: self.path.parent.mkdir(parents=True, exist_ok=True); self.path.write_text("")
+    """JSONL audit log. Batch runs start a fresh file (append=False); the live
+    server appends so history survives restarts, and keeps only the most recent
+    events in memory so a long-running process does not grow without bound."""
+    def __init__(self, path: str | None = None, append: bool = False, keep: int | None = None):
+        self.path = pathlib.Path(path) if path else None
+        self.events = deque(maxlen=keep) if keep else []
+        if self.path:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            if not append: self.path.write_text("")
     def log(self, event: str, **data):
         e = {"ts": datetime.now(timezone.utc).isoformat(timespec="seconds"), "event": event, **data}
         self.events.append(e)

@@ -4,11 +4,15 @@ venv
 __pycache__
 *.pyc
 
-# SIE embedding cache and long-term memory: regenerated on demand
+# SIE embedding cache and batch-demo memory: regenerated on demand
 .cache/
+
+# Live and simulated state: real people's messages, media and phone numbers.
+# Never commit this directory.
+var/
 
 # Run artefacts
 out/
 
-# Streamlit
+# Streamlit secrets (config.toml is committed on purpose)
 .streamlit/secrets.toml

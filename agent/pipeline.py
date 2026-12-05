@@ -56,15 +56,15 @@ def default_deps(policy: Policy) -> dict:
 
 class Pipeline:
     def __init__(self, ledger: dict, owner, deps: dict | None = None,
-                 audit_path: str | None = None, memory=None):
+                 audit_path: str | None = None, memory=None, audit: Audit | None = None):
         # `owner` may be a Policy, a policy-shaped dict, or the original
         # data/owner.json dict. See Policy.coerce.
         self.P = Policy.coerce(owner)
         self.L = ledger
         self.owner_name = self.P.owner.get("name") or "the owner"
-        self.as_of = self.P.owner.get("as_of")
+        self.as_of = self.P.today()
         self.deps = deps or default_deps(self.P)
-        self.audit = Audit(audit_path)
+        self.audit = audit or Audit(audit_path)
         self.queue = ApprovalQueue(self.audit)
         self.memory = memory
         self.use_model_guard = bool(self.P.guard.get("use_sie_ner"))
@@ -282,11 +282,16 @@ class Pipeline:
             if name == "work_order":
                 budget = ex["amounts"][0] if ex["amounts"] else 0
                 limit = g["approval_over_inr"]
-                role = "owner" if (limit and budget > limit) else g["requires_role"]
+                # Over the limit escalates to the manager, who outranks the
+                # owner in approvals.RANK. This is the original starter rule
+                # (manager_approval_over_inr); never let a bigger amount need
+                # *less* authority than a smaller one.
+                over = bool(limit) and budget > limit
+                role = "manager" if over else g["requires_role"]
                 unmatched = [s for s, m in zip(segs, ms) if m["status"] != "matched"]
                 why = "work order commits money: needs approval"
-                if limit and budget > limit:
-                    why += f"; budget {budget} is over the {limit} manager limit"
+                if over:
+                    why += f"; budget {budget} is over {limit}, so the manager must approve"
                 if unmatched:
                     why += f"; unmatched scope items: {unmatched}"
                 return done("queue_for_owner", why, "commits_money", "ack_queued", False, role)

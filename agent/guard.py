@@ -4,9 +4,9 @@ Two layers, in this order:
 
   1. rules   - regex over the draft. Deterministic, free, offline, and the hard
                floor. A rule hit always blocks; no model can overrule it.
-  2. model   - SIE PII extraction over the same draft. Catches what the regex
-               cannot: spelled-out money ("fifteen thousand rupees", 0.70) and
-               UPI handles read as email addresses (0.99).
+  2. model   - two SIE extractors over the same draft: PII (phones, emails,
+               UPI handles) and zero-shot NER for money written in words,
+               which the regex cannot see ("fifteen thousand rupees").
 
 The model layer can only ever add reasons, never remove one. That ordering is
 the point: if SIE is unreachable the guard degrades to layer 1 and the agent
@@ -59,21 +59,33 @@ def rule_guard(text: str) -> list[str]:
     return reasons
 
 
+MONEY_LABEL = "amount of money"
+MONEY_MIN_SCORE = 0.5
+
+
 def model_guard(text: str, min_score: float = 0.5) -> dict:
-    """Layer 2, via SIE. Returns {reasons, spans, ok}.
+    """Layer 2, two SIE calls. Returns {reasons, spans, ok}.
+
+      superlinked/pii-redact     phone numbers, emails and UPI handles
+                                 (a UPI id reads as an email at 1.0)
+      urchade/gliner_multi-v2.1  money written in words: "fifteen thousand
+                                 rupees" scored 0.65. pii-redact does not tag
+                                 money at all, which an earlier version of
+                                 this docstring wrongly claimed.
 
     `ok` is False when SIE could not be reached. The caller keeps the layer-1
-    verdict in that case and records that the second layer was skipped, so a
-    silent degradation is still visible in the audit log.
+    verdict and records that the second layer was skipped, so a silent
+    degradation is still visible in the audit log.
     """
     try:
         from . import sie_tools
-        spans = sie_tools.find_pii(text, min_score=min_score)
+        pii = sie_tools.find_pii(text, min_score=min_score)
+        money = sie_tools.extract_entities(text, [MONEY_LABEL], min_score=MONEY_MIN_SCORE)
     except Exception as e:                                       # noqa: BLE001
         return {"ok": False, "reasons": [], "spans": [], "error": repr(e)[:160]}
 
     reasons, keep = [], []
-    for s in spans:
+    for s in pii + money:
         code = _PII_RISK.get((s.get("label") or "").lower())
         if code:
             reasons.append(code)

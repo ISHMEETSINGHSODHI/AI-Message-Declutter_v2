@@ -149,7 +149,7 @@ def build_registry(ledger: dict, policy, memory=None, allow_writes: bool = False
            "properties": {"client_id": STR, "limit_days": {"type": "integer"}},
            "required": ["client_id"]},
           lambda client_id, limit_days=30: rules.client_overdue(
-              ledger, client_id, policy.owner.get("as_of"), limit_days)
+              ledger, client_id, policy.today(), limit_days)
           or {"overdue": None})
 
     # ---- read: SIE ----------------------------------------------------------

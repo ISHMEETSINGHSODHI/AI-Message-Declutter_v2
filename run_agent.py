@@ -7,13 +7,14 @@
 
 Why both engines exist:
 
-  The rule pipeline handles the fourteen known intents at 20/20 on the labelled
-  set for about 2 SIE credits per message. It cannot do anything sensible with a
-  message that is none of those fourteen things.
+  The rule pipeline handles the fourteen known intents for 4-5 SIE credits
+  per text message (measured on 24 unseen messages). It cannot do anything
+  sensible with a message that is none of those fourteen things.
 
   The LLM engine reasons from the tools instead of from a fixed flow, so it can
-  handle the unexpected, but it costs roughly 40 credits a message and takes a
-  few seconds. Running it on everything wastes both.
+  handle the unexpected, but it cost 251 and 298 credits on the two messages it
+  was measured on, about 70 times the rule path, and takes 10-20 seconds.
+  Running it on everything wastes both.
 
 So the default is rules first, escalating to the LLM only when the classifier's
 margin was too thin to act on. Both engines are held to the same guard, the same

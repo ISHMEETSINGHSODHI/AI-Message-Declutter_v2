@@ -96,7 +96,7 @@ class LLMEngine:
 
     def _system(self) -> str:
         return SYSTEM_PROMPT.format(owner=self.policy.owner.get("name", "the owner"),
-                                    as_of=self.policy.owner.get("as_of", "unknown"))
+                                    as_of=self.policy.today())
 
     def run(self, message: dict) -> dict:
         observation = (

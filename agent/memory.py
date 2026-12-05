@@ -35,12 +35,17 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
 def _parse_ts(s: str | None):
+    """Naive local time, whatever came in. Fixture timestamps are naive and
+    webhook ones may carry an offset; subtracting one from the other raises."""
     if not s:
         return None
     try:
-        return datetime.fromisoformat(s)
+        d = datetime.fromisoformat(s)
     except ValueError:
         return None
+    if d.tzinfo is not None:
+        d = d.astimezone().replace(tzinfo=None)
+    return d
 
 
 class Memory:

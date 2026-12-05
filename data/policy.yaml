@@ -15,7 +15,8 @@ version: 1
 
 owner:
   name: Dev
-  as_of: "2026-12-05"          # "today" for overdue maths; set to null to use the real date
+  as_of: "2026-12-05"          # pinned for the sample data. Set to null on a real inbox
+                               # so overdue checks use today's date (Policy.today)
   reply_language: match_sender
 
 # ----------------------------------------------------------------------------
@@ -56,8 +57,7 @@ intents:
   # ---- official: work -------------------------------------------------------
   status_query:
     match_target: task
-    rerank: true
-    checks: [overdue_invoice]
+    rerank: true               # no overdue check: asking about existing work is not new work
 
   request:
     match_target: task
@@ -71,8 +71,8 @@ intents:
     rerank: true
     checks: [overdue_invoice]
     may_commit_money: false
-    approval_over_inr: 20000   # above this a manager is not enough -> owner
-    requires_role: manager     # at or below the limit a manager may approve
+    approval_over_inr: 20000   # above this the manager must approve (manager outranks
+                               # owner, see agent/approvals.py RANK); at or below, the owner
     overdue_days_limit: 15     # stricter than the default 30: this one commits money
 
   urgent_bug:
