@@ -236,13 +236,18 @@ reaches this gap, but it matters if replies are ever generated.
 ## Setup
 
 ```bash
-python -m venv venv && source venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env            # add your SIE_API_KEY
-python tests/smoke_sie.py       # confirm SIE is reachable
-python tests/run_all.py         # offline tests, no key needed
-streamlit run app.py
+./setup.sh                             # one time: uv, Python 3.13, all dependencies, .env
+# add your SIE_API_KEY to .env
+uv run python tests/smoke_sie.py       # confirm SIE is reachable
+uv run python tests/run_all.py         # offline tests, no key needed
+uv run streamlit run app.py
 ```
+
+`setup.sh` uses [uv](https://docs.astral.sh/uv/). Dependencies are declared in
+`pyproject.toml` and pinned in `uv.lock`. Prefix commands with `uv run`, or run
+`source .venv/bin/activate` once and use them as written below. Without uv:
+`python -m venv venv && source venv/bin/activate && pip install -r requirements.txt`
+(Python 3.12 or newer).
 
 [SETUP.md](SETUP.md) covers connecting a real WhatsApp number. Design notes and
 how to extend each part are in [ARCHITECTURE.md](ARCHITECTURE.md). How it was

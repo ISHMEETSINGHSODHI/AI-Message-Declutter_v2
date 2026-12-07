@@ -16,17 +16,19 @@ the dashboard.
 
 ## 1. Local setup
 
-Python 3.11 or newer (developed on 3.13) and a SIE API key from the
-[SIE console](https://superlinked.com/docs/quickstart).
+A SIE API key from the [SIE console](https://superlinked.com/docs/quickstart).
+`setup.sh` installs everything else (uv, Python 3.13 and the dependencies).
 
 ```bash
-python -m venv venv
-source venv/bin/activate          # Windows: venv\Scripts\activate
-pip install -r requirements.txt
-cp .env.example .env              # then set SIE_API_KEY
+./setup.sh                        # one time; creates .venv and .env
+# then set SIE_API_KEY in .env
+source .venv/bin/activate         # Windows: .venv\Scripts\activate
 python tests/smoke_sie.py         # every model answers, or names the one that didn't
 python tests/run_all.py           # offline tests, no key needed
 ```
+
+Without uv: Python 3.12 or newer, then `python -m venv venv`,
+`source venv/bin/activate`, `pip install -r requirements.txt`.
 
 `.env` is gitignored. Keep it that way: a key in git history has to be rotated.
 

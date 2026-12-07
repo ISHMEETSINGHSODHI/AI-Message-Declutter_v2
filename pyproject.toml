@@ -1,0 +1,28 @@
+[project]
+name = "ai-message-declutter"
+version = "0.2.0"
+description = "WhatsApp message triage agent built on SIE"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"   # sie-sdk 0.11.6 requires 3.12
+# Lower bounds are what the code needs; upper bounds keep a future major
+# release from silently changing behaviour. Exact versions live in uv.lock.
+dependencies = [
+    # Core agent
+    "sie-sdk>=0.11.6,<0.12",
+    "python-dotenv>=1.0,<2",
+    "numpy>=2.0,<3",
+    "PyYAML>=6.0,<7",
+    "pydantic>=2.0,<3",
+    # WhatsApp webhook server (server.py) and Cloud API client (agent/whatsapp.py)
+    "starlette>=1.10,<2",
+    "uvicorn>=0.55,<1",
+    "httpx>=0.29,<1",
+    # Interface (streamlit run app.py)
+    "streamlit>=1.68,<2",
+    "pandas>=2.2,<4",
+]
+
+[tool.uv]
+# The repo is a set of scripts, not an installable package: only install deps.
+package = false
